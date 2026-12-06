@@ -153,8 +153,20 @@ A 5-digit reception report, each digit 1 (worst) to 5 (best): **S**ignal strengt
 **P**ropagation (fading), **O**verall. DX-HQ suggests one from the measurements, and your ear has the last word.
 
 **My station isn't in the database.**
-Press **+ ADD STATION** on the DATABASE page (USER source). Schedules come from EiBi (worldwide SW, seasonal) and
-the FCC (North American AM), refreshed weekly and monthly.
+Press **+ ADD STATION** on the DATABASE page (USER source). Schedules come from four independent lists, merged so
+each broadcast appears once:
+- **EiBi** (worldwide SW, seasonal);
+- **HFCC** (the broadcasters' own coordinated filings, with power and beam direction);
+- **Aoki / NDXC** (Nihon DX Club, strong on Asia and the Pacific);
+- **FCC** (North American AM).
+
+They refresh weekly (FCC monthly). A station missing from one list is often in another; the SRC column shows
+which lists carry each row.
+
+**Why does a station show "EiBi+Aoki+HFCC"?**
+Because all three lists carry that broadcast. DX-HQ merges them (same frequency, overlapping time, same country or a
+nearby transmitter) and treats the agreement as evidence that the schedule is real and current, so IDENTIFY ranks it
+a little higher.
 
 **Can I import my old logbook?**
 There's no importer yet. Each entry needs a frequency, time and station (coordinates help). The LOG form accepts a
@@ -208,7 +220,7 @@ Back it up by copying the folder.
 
 **What goes over the internet?**
 Only requests for public data:
-- EiBi and FCC station schedules;
+- EiBi, HFCC, Aoki/NDXC and FCC station schedules (one request each per refresh);
 - NOAA SWPC space weather;
 - KC2G ionosondes;
 - Open-Meteo weather for your home and the transmitter sites you log;

@@ -112,7 +112,7 @@ def _scheduler():
         return sch
     sch.add_job(lambda: (space.refresh(), hub.publish("space", {"type": "space", **space.summary()})),
                 "interval", minutes=15, id="space")
-    sch.add_job(lambda: [sources.refresh(n) for n in ("EiBi",)], "interval", days=7, id="eibi")
+    sch.add_job(lambda: [sources.refresh(n) for n in ("EiBi", "HFCC", "Aoki")], "interval", days=7, id="eibi")
     sch.add_job(lambda: [sources.refresh(n) for n in ("FCC",)], "interval", days=30, id="fcc")
     sch.start()
     # initial loads in background (don't block startup)

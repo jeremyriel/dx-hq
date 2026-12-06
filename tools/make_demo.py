@@ -328,6 +328,28 @@ def main() -> None:
                 sources.refresh(n)
             except Exception as e:  # noqa: BLE001
                 print(f"  {n} failed: {e}")
+    # HFCC + Aoki/NDXC lists from the source cache when present (offline; otherwise the app imports them on first run)
+    from dxhq.data import aoki, hfcc
+    hz = sorted(src.glob("hfcc_*allx2.zip"))
+    if hz:
+        shutil.copy2(hz[-1], out / "cache" / hz[-1].name)
+        h_rows, _m = hfcc.parse_zip(hz[-1].read_bytes(), hfcc._country_names())
+        with session() as s:
+            s.add_all([Schedule(**r) for r in h_rows])
+            s.commit()
+        set_meta("source:HFCC", json.dumps({"count": len(h_rows), "updated": now.isoformat(), "note": "demo snapshot"}))
+        print(f"schedule: {len(h_rows)} HFCC rows")
+    if (src / "aoki_full.html").exists():
+        shutil.copy2(src / "aoki_full.html", out / "cache" / "aoki_full.html")
+        a_rows = aoki.parse_html((src / "aoki_full.html").read_text(encoding="utf-8-sig"))
+        with session() as s:
+            others = s.exec(select(Schedule).where(Schedule.source.in_(("EiBi", "HFCC")))).all()
+        aoki.fill_from_other_lists(a_rows, others)
+        with session() as s:
+            s.add_all([Schedule(**r) for r in a_rows])
+            s.commit()
+        set_meta("source:Aoki", json.dumps({"count": len(a_rows), "updated": now.isoformat(), "note": "demo snapshot"}))
+        print(f"schedule: {len(a_rows)} Aoki rows")
     with session() as s:
         sched_rows = s.exec(select(Schedule)).all()
 

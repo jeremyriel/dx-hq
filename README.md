@@ -39,7 +39,7 @@ It works with any receiver: a pocket portable, a tabletop communications receive
 | **3 · MAP**: traces to everything you've heard, on a flat map, a 3D globe or a radar scope centred on home. Greyline, ionosondes, aurora, range rings, replay. | <img src="docs/img/map.png" width="480"> |
 | **4 · SKYWATCH**: space weather that matters for radio. The live Sun, flares, Kp, solar wind, ionosondes, band conditions and an AI briefing. | <img src="docs/img/skywatch.png" width="480"> |
 | **5 · PROPAGATION LAB**: an animated ray-trace of any path, 24-hour band heatmaps and 48-hour path forecasts. See *why* a station is in or out. | <img src="docs/img/lab.png" width="480"> |
-| **6 · DATABASE**: every scheduled broadcast (EiBi worldwide + FCC AM), ranked by your chance of hearing it now or in the next hours. | <img src="docs/img/database.png" width="480"> |
+| **6 · DATABASE**: every scheduled broadcast from four lists (EiBi, HFCC, Aoki/NDXC, FCC AM), merged and ranked by your chance of hearing it now or in the next hours. | <img src="docs/img/database.png" width="480"> |
 | **7 · MISSIONS**: tonight's targets, stations to re-check at their best time, and a wishlist with suggestions for your location. | <img src="docs/img/missions.png" width="480"> |
 | **8 · RADIO & ANTENNA**: presets, antenna profiles and which settings and antennas worked best on each band. | <img src="docs/img/radio.png" width="480"> |
 | **9 · SYSTEM**: location, your radio and its controls, antenna, audio, screen themes and machine-aware local AI setup. | <img src="docs/img/system-radio.png" width="480"> |
@@ -91,4 +91,4 @@ Everything stays on your computer: logs, recordings, location and AI. DX-HQ cont
 
 ## License
 
-MIT © 2026 Jeremy Riel. See [LICENSE](LICENSE). Bundled fonts are under the SIL Open Font License ([web/fonts](web/fonts/README.md)). Third-party data (EiBi, FCC, NOAA SWPC, KC2G/GIRO, NASA SDO, Open-Meteo, OpenStreetMap, Natural Earth) stays subject to each provider's terms; see [ABOUT](docs/ABOUT.md#data-sources).
+MIT © 2026 Jeremy Riel. See [LICENSE](LICENSE). Bundled fonts are under the SIL Open Font License ([web/fonts](web/fonts/README.md)). Third-party data (EiBi, HFCC, Aoki/NDXC, FCC, NOAA SWPC, KC2G/GIRO, NASA SDO, Open-Meteo, OpenStreetMap, Natural Earth) stays subject to each provider's terms; see [ABOUT](docs/ABOUT.md#data-sources).

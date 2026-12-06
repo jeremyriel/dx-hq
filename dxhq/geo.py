@@ -22,6 +22,16 @@ def bearing_deg(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return (math.degrees(math.atan2(x, y)) + 360) % 360
 
 
+def destination(lat: float, lon: float, bearing: float, dist_km: float) -> tuple[float, float]:
+    """Point reached travelling `dist_km` along a great circle from (lat, lon) on initial `bearing` degrees."""
+    R = 6371.0
+    p1, l1, b = math.radians(lat), math.radians(lon), math.radians(bearing)
+    d = dist_km / R
+    p2 = math.asin(math.sin(p1) * math.cos(d) + math.cos(p1) * math.sin(d) * math.cos(b))
+    l2 = l1 + math.atan2(math.sin(b) * math.sin(d) * math.cos(p1), math.cos(d) - math.sin(p1) * math.sin(p2))
+    return math.degrees(p2), (math.degrees(l2) + 540) % 360 - 180
+
+
 def intermediate(lat1: float, lon1: float, lat2: float, lon2: float, frac: float) -> tuple[float, float]:
     """Point at fraction `frac` along the great circle."""
     p1, l1, p2, l2 = map(math.radians, (lat1, lon1, lat2, lon2))

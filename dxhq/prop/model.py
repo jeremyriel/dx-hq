@@ -142,6 +142,9 @@ def day_matches(days: str, t: datetime) -> bool:
 
 def target_point(target: str, tx_lat: float, tx_lon: float) -> tuple[float, float] | None:
     code = (target or "").split()[0] if target else ""
+    if code.startswith("AZ") and code[2:].isdigit():   # HFCC antenna azimuth: a point 3000 km along the beam
+        from ..geo import destination
+        return destination(tx_lat, tx_lon, float(code[2:]) % 360, 3000.0)
     if code in TARGETS:
         return TARGETS[code]
     for k, v in TARGETS.items():   # prefix match (e.g. "NAmE")

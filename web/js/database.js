@@ -77,7 +77,7 @@ function render() {
     <td class="${r.on_air && r.score != null ? fmt.scoreClass(r.score) : 'dim'}" title="${r.on_air ? 'chance right now' : 'path chance right now, but this broadcast is off the air now'}">${r.score != null ? fmt.n(r.score, 0) : '--'}</td>
     ${winCell(r)}
     <td class="${r.possibility != null ? fmt.scoreClass(r.possibility) : 'dim'}" title="${fmt.esc((r.reasons || []).join(' · '))}"><b>${r.possibility != null ? fmt.n(r.possibility, 0) : '--'}</b></td>
-    <td class="tiny dim">${r.source}</td>
+    <td class="tiny dim" title="${fmt.esc((r.also_known_as || []).length ? 'also listed as: ' + r.also_known_as.join(' · ') : '')}">${fmt.esc((r.sources || [r.source]).join('+'))}${(r.sources || []).length > 1 ? ' <span class="g" title="listed in several schedules">✓</span>' : ''}</td>
     <td style="white-space:nowrap"><button data-tune="${i}" title="set radio frequency + identify">TUNE</button> <button data-wish="${i}" title="add to wishlist">◇</button> <button data-path="${i}" title="propagation">⟿</button></td></tr>`).join('')
     + (rows.length ? '' : '<tr><td colspan="16" class="dim">Nothing matches. Try a longer ON AIR window or a lower MIN CHANCE.</td></tr>');
   $$('#dbtable [data-sort]').forEach(h => h.onclick = () => {

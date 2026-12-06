@@ -264,10 +264,11 @@ def schedule(freq: float | None = None, tol: float = 2.0, q: str = "", onair: bo
     wtimes, onmemo = (window_times(t, win), {}) if win is not None else (None, None)
     if win is not None and threading.current_thread().name != "dxhq-window-warm":
         _note_window_use()
-    for i, r in enumerate(rows):
+    from .data.merge import merge_rows
+    merged = merge_rows([r for r in rows if not band or band_for(r.freq_khz) == band])
+    for i, g in enumerate(merged):
+        r = g.row
         _bg_pause(i)
-        if band and band_for(r.freq_khz) != band:
-            continue
         dup = (r.freq_khz, norm(r.station), r.start_utc, r.end_utc, r.days)
         if dup in seen:                    # the same broadcast listed twice (e.g. by two sources)
             continue
@@ -292,6 +293,10 @@ def schedule(freq: float | None = None, tol: float = 2.0, q: str = "", onair: bo
             d["possibility"] = d["score"] if now_on else None
         if min_chance > 0 and (d["possibility"] or 0) < min_chance:
             continue
+        d["sources"] = g.sources
+        d["source"] = "+".join(g.sources)
+        if len(g.names) > 1:
+            d["also_known_as"] = [n for n in g.names if n != r.station][:3]
         out.append(d)
         if not wide and len(out) >= limit:
             break
@@ -450,10 +455,12 @@ def identify(freq: float, language: str = "", t: str = "", lang_prob: float = 0.
     tol = 1.0 if freq <= 1710 else 3.0
     with session() as s:
         rows = s.exec(select(Schedule).where(Schedule.freq_khz >= freq - tol, Schedule.freq_khz <= freq + tol)).all()
+    from .data.merge import merge_rows
     cands = []
     lang = _lang_name(language)
     confident = lang and (lang_prob == 0 or lang_prob >= 0.6)
-    for r in rows:
+    for g in merge_rows(rows):   # the same broadcast from several lists counts once
+        r = g.row
         on = schedule_on_air(r.start_utc, r.end_utc, r.days, when)
         p = score_row(r, when, detail=True)
         prop = p["score"] if p else 25.0
@@ -474,8 +481,12 @@ def identify(freq: float, language: str = "", t: str = "", lang_prob: float = 0.
         elif lm is False and confident:
             conf *= 0.35
             why.append(f"language mismatch: scheduled {r.language}, heard {lang}")
+        if len(g.sources) > 1:   # independent schedules agree: more likely real and current
+            conf *= min(1.25, 1 + 0.12 * (len(g.sources) - 1))
+            why.append(f"listed by {len(g.sources)} schedules ({', '.join(g.sources)})")
         d = sched_dict(r, when, with_score=False)
-        d.update(confidence=round(min(100.0, conf), 1), why=why, score=prop, path=path, lang_match=lm)
+        d.update(confidence=round(min(100.0, conf), 1), why=why, score=prop, path=path, lang_match=lm,
+                 sources=g.sources, also_known_as=[n for n in g.names if n != r.station][:3])
         cands.append(d)
     cands.sort(key=lambda c: -c["confidence"])
     # collapse duplicates (same station+site)
@@ -1167,7 +1178,8 @@ def _candidate_rows() -> list[Schedule]:
         if band_for(r.freq_khz) in ("SW", "LW", "VHF"):   # broadcast bands only (skip coast/aero/utility)
             continue
         out.append(r)
-    return out
+    from .data.merge import merge_rows
+    return [g.row for g in merge_rows(out)]   # one candidate per broadcast, whichever lists carry it
 
 
 def _compute_wish(hours: int = 12) -> list[dict]:

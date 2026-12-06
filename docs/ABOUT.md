@@ -44,6 +44,8 @@ APScheduler · Astral · D3.js and TopoJSON · faster-whisper / MLX-Whisper · O
 | Source | Used for | Terms |
 |---|---|---|
 | [EiBi](http://www.eibispace.de/) (Eike Bierwirth) | Worldwide shortwave broadcast schedules and transmitter sites | Free to use; credit EiBi |
+| [HFCC](https://www.hfcc.org/data/) (High Frequency Coordination Conference) | Coordinated operational HF schedule with transmitter sites, power and antenna azimuth | Public data files, credit HFCC |
+| [Aoki / NDXC](https://ndxc.info/freqdb/) (Nobuo Aoki, Nihon DX Club) | Independent shortwave schedule, strong on Asia and the Pacific | Public club database; fetched at most weekly, credit Aoki / NDXC |
 | [FCC AM Query](https://www.fcc.gov/media/radio/am-query) | North American AM stations, power, coordinates | US government public data |
 | [NOAA SWPC](https://www.swpc.noaa.gov/) | Kp, solar flux, X-ray, solar wind, alerts, solar cycle, aurora (OVATION) | US government public data |
 | [KC2G](https://prop.kc2g.com/) / [GIRO](https://giro.uml.edu/) | Live ionosonde foF2, MUF, hmF2 | Free, polled at most every 15 min as requested |
@@ -82,7 +84,8 @@ transcript, operator and weather value in it is synthetic.
 ## Credits
 
 - **Created by** Jeremy Riel.
-- **Station data:** Eike Bierwirth (EiBi), the FCC.
+- **Station data:** Eike Bierwirth (EiBi), the High Frequency Coordination Conference (HFCC), Nobuo Aoki and the
+  Nihon DX Club (NDXC), the FCC.
 - **Space weather and ionosphere:** NOAA SWPC, KC2G, GIRO, NASA SDO.
 - **Speech and denoising models:** OpenAI Whisper, SYSTRAN, Silero, Xiaobin Rong et al.
 - **The shortwave listening community**, whose logs, forums and schedule work make the hobby possible.

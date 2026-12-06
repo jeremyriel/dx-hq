@@ -75,3 +75,16 @@ def test_docs_links_and_images_exist():
             if not (f.parent / t).resolve().exists():
                 missing.append(f"{f.name}: {t}")
     assert not missing, missing
+
+
+def test_no_source_file_is_git_ignored():
+    """A too-broad .gitignore once hid the dxhq/data package from the repo and the release zip."""
+    import shutil
+    import subprocess
+    if not shutil.which("git") or not (ROOT / ".git").exists():
+        return
+    files = [str(p.relative_to(ROOT)) for d in ("dxhq", "web/js", "web/css", "tools", "tests")
+             for p in (ROOT / d).rglob("*") if p.is_file() and p.suffix in (".py", ".js", ".css", ".json", ".html")
+             and "__pycache__" not in p.parts]
+    r = subprocess.run(["git", "check-ignore", *files], cwd=ROOT, capture_output=True, text=True)
+    assert not r.stdout.strip(), f"source files ignored by .gitignore:\n{r.stdout}"

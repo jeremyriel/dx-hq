@@ -5,7 +5,7 @@ __pycache__/
 .pytest_cache/
 
 # Local user data (database, config with home location, recordings, caches)
-data/
+/data/
 
 # Downloaded on first launch by tools/fetch_assets.py
 web/vendor/
@@ -22,6 +22,6 @@ Thumbs.db
 *.lnk
 
 # synthetic demo station (built by tools/make_demo.py / run.py --demo)
-data-demo/
+/data-demo/
 dist/
 

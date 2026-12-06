@@ -1,5 +1,5 @@
 import { $, $$, api, applyTheme, audioSink, bus, connectWS, fmt, initTooltips, modal, post, setTips, state, toast, wsSend } from './core.js';
-import { aboutHTML } from './about.js';
+import { aboutHTML, VERSION } from './about.js';
 import * as receive from './receive.js';
 import * as logbook from './log.js';
 import * as tmap from './map.js';
@@ -100,7 +100,7 @@ function boot() {
   const el = $('#boot');
   el.classList.remove('hidden');
   const op = state.config?.operator || {};
-  const lines = ['DX-HQ v1.0 // DX HEADQUARTERS — SW/MW RECEPTION OPERATIONS', '  (c) 2026 Jeremy Riel · MIT License', '', '> POWER-ON SELF TEST ............ OK',
+  const lines = [`DX-HQ v${VERSION} // DX HEADQUARTERS — SW/MW RECEPTION OPERATIONS`, '  (c) 2026 Jeremy Riel · MIT License', '', '> POWER-ON SELF TEST ............ OK',
     `> RECEIVER: ${(state.config?.radio?.model || 'NOT SET (SYSTEM → RADIO)').toUpperCase().slice(0, 34)}`,
     '> DSP CHAIN 48 kHz / 11 MODULES ... OK', '> IONOSPHERIC MODEL ............. ONLINE', '> SPACE WEATHER UPLINK (NOAA SWPC)  LINKED',
     '> IONOSONDE NETWORK (GIRO/KC2G) .. LINKED', '> STATION DATABASE (EiBi / FCC) .. LOADED', '> MAP DISPLAY .................... READY',

@@ -1,5 +1,5 @@
 // About DX-HQ: credits and license (shown in SYSTEM tab and the ABOUT button modal).
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 
 export function aboutHTML() {
   return `

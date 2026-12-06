@@ -58,7 +58,7 @@ Keywords), so the details travel with the file.
 >   CSV and JSONL export.
 > - **MAP / SKYWATCH / LAB**: great-circle traces, greyline, aurora oval, the live Sun from NASA SDO, and an animated
 >   ray-trace of any path.
-> - **DATABASE / MISSIONS**: about 16k EiBi + FCC schedules ranked by your chance of hearing them in the next
+> - **DATABASE / MISSIONS**: about 25k schedules from EiBi, HFCC, Aoki/NDXC and FCC, merged, ranked by your chance of hearing them in the next
 >   hours, re-check reminders and a wishlist.
 >
 > It's radio-agnostic: you tick which controls your receiver has, and the coach only suggests those. It runs

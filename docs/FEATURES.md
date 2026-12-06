@@ -124,12 +124,18 @@ Every feed is an instrument with a **LEARN** flip-card explaining what it means 
 
 <p align="center"><img src="img/database.png" width="100%" alt="DATABASE"></p>
 
-- **Sources**:
-  - **EiBi**: worldwide shortwave (and some MW/LW) schedules, updated each A/B season;
+- **Sources** (several independent lists, refreshed automatically):
+  - **EiBi**: worldwide shortwave (and some MW/LW) schedules by Eike Bierwirth, updated each A/B season;
+  - **HFCC**: the High Frequency Coordination Conference operational schedule, i.e. what broadcasters actually
+    filed, with transmitter power and antenna azimuth (beam direction);
+  - **Aoki / NDXC**: Nobuo Aoki's list from the Nihon DX Club, an independent cross-check that's especially strong
+    on Asia and the Pacific (sites are located by matching names to the HFCC/EiBi site tables);
   - **FCC**: North American AM stations, with power and transmitter coordinates;
   - **USER**: stations you add.
-  
-  The DATA SOURCES panel shows counts and refresh times.
+
+  The same broadcast listed by several of them is **merged into one row**. The SRC column shows which lists
+  carry it (e.g. `EiBi+Aoki+HFCC ✓`), and the merged row uses the best of each: EiBi's readable name, HFCC's
+  power, coordinates and beam. The DATA SOURCES panel shows counts and refresh times.
 - **Search** by station, frequency (± tolerance), band or source.
 - **ON AIR**: *now*, *now or in the next 3/6/12 h*, *next 24 h*, *any time*. **MIN CHANCE**: ≥ 5/10/30/55.
 - **SORT BY**: *possibility*, *chance now*, *soonest*, *frequency*, *distance*.
@@ -241,7 +247,10 @@ For the tuned frequency (± tolerance), DX-HQ takes every schedule entry on air 
 - distance;
 - schedule fit;
 - your past logs;
-- the language heard, if you ran 🗣 LANGUAGE (local Whisper language ID).
+- the language heard, if you ran 🗣 LANGUAGE (local Whisper language ID);
+- **agreement between lists**: the same broadcast found in EiBi, HFCC and Aoki is merged into one candidate.
+  Independent lists agreeing adds up to +25% confidence ("listed by 3 schedules"), and the hover shows the
+  other names it's listed under.
 
 Candidates show their confidence. Close calls are flagged so you can log *tentative* with the alternatives kept.
 
@@ -258,7 +267,8 @@ A teaching and planning model (not VOACAP), fast enough to rank thousands of sch
   - MW reflection loss;
   - a geomagnetic-storm penalty for paths beyond the auroral oval.
 - **Noise:** ITU P.372 residential.
-- **Transmitter:** EiBi/FCC power and target-area beam factors.
+- **Transmitter:** power from HFCC / FCC / EiBi. Beam factor from the HFCC antenna azimuth when known, otherwise the
+  EiBi target area.
 - **Score** = 100·(1 − e^(−SNR/25)): 10 dB ≈ 33, 20 dB ≈ 55, 40 dB ≈ 80.
 - A **learned per-band bias** from your logs and HEARD/MISSED re-checks, capped at ±10 dB.
 - **Reasons** in plain words ("dark path, below the MUF: good") appear in tooltips and the LAB.

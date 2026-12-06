@@ -827,7 +827,7 @@ async function identify() {
   candsFreq = f;
   $('#idnote').innerHTML = idVerdict(cands, L);
   $('#idlist').innerHTML = cands.length ? cands.slice(0, 10).map((c, i) => `<div class="chip" data-i="${i}"
-      title="${fmt.esc(`${c.language} · ${c.site} · ${fmt.km(c.distance_km)} · ${c.source}\n${c.why.join('\n')}\nClick to select this station; ✎ log it, ⟿ animate its path, ⏱ listening window`)}">
+      title="${fmt.esc(`${c.language} · ${c.site} · ${fmt.km(c.distance_km)} · listed by ${(c.sources || [c.source]).join(', ')}${(c.also_known_as || []).length ? `\nalso listed as: ${c.also_known_as.join(' · ')}` : ''}\n${c.why.join('\n')}\nClick to select this station; ✎ log it, ⟿ animate its path, ⏱ listening window`)}">
       <span class="chiptxt"><b class="${fmt.scoreClass(c.confidence)}">${fmt.n(c.confidence, 0)}%</b> ${fmt.esc(c.station)} <span class="dim">${fmt.esc(c.country)} · ${fmt.khz(c.freq_khz)}${c.on_air ? '' : ' · off sched'}</span></span>
       ${verdictBadge(c.path)}
       <span class="chipbtns"><button data-act="log" title="capture the signal and log as this station">✎</button><button data-act="path" title="animate the propagation path" ${c.lat == null ? 'disabled' : ''}>⟿</button><button data-act="win" title="listening window: when is it on air with the path open?" ${c.lat == null ? 'disabled' : ''}>⏱</button></span></div>`).join('')
