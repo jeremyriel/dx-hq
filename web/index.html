@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DX-HQ // DX Headquarters</title>
+<link rel="icon" type="image/png" sizes="256x256" href="/static/dxhq-256.png">
+<link rel="apple-touch-icon" href="/static/dxhq-256.png">
+<link rel="alternate icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='13' fill='%2303070b'/><circle cx='32' cy='32' r='28' fill='none' stroke='%2339ff8f' stroke-width='2.5'/><path d='M32 32 L32 4 A28 28 0 0 1 56.2 18 Z' fill='%2339ff8f' opacity='.28'/><line x1='32' y1='32' x2='56.2' y2='18' stroke='%2339ff8f' stroke-width='2.5'/><circle cx='44' cy='40' r='3' fill='%232de2ff'/><circle cx='20' cy='22' r='2' fill='%23ff4fd8'/></svg>">
+<link rel="manifest" href="/static/manifest.webmanifest">
+<link rel="stylesheet" href="/static/css/hud.css">
+<script>document.documentElement.dataset.theme = localStorage.getItem('dx.theme') || 'classic';</script>
+<script src="/static/vendor/d3.min.js"></script>
+<script src="/static/vendor/topojson-client.min.js"></script>
+</head>
+<body class="tips">
+<div id="boot" class="hidden"></div>
+
+<header id="topbar">
+  <div id="logo" data-tip="app"><svg viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="28" style="fill:none;stroke:var(--grn);stroke-width:2.5"/>
+      <circle cx="32" cy="32" r="18" style="fill:none;stroke:var(--grn);stroke-width:1.2;opacity:.55"/>
+      <circle cx="32" cy="32" r="8" style="fill:none;stroke:var(--grn);stroke-width:1.2;opacity:.4"/>
+      <g class="sweep"><path d="M32 32 L32 4 A28 28 0 0 1 56.2 18 Z" style="fill:var(--grn);opacity:.28"/>
+        <line x1="32" y1="32" x2="56.2" y2="18" style="stroke:var(--grn);stroke-width:2.5"/></g>
+      <circle cx="44" cy="40" r="3" style="fill:var(--cyan)"/><circle cx="20" cy="22" r="2" style="fill:var(--mag)"/></svg>
+    <div><span class="word">DX-HQ</span><small>DX HEADQUARTERS // SW·MW</small></div><span id="demo-badge" class="demo-badge hidden" data-tip="demo">DEMO DATA</span></div>
+  <div class="clock" data-tip="utc"><b id="clk-utc">--:--:--</b><span>UTC / ZULU</span></div>
+  <div class="clock" data-tip="localtime"><b id="clk-loc">--:--:--</b><span id="clk-loc-l">LOCAL</span></div>
+  <div class="stat" data-tip="sfi"><b id="st-sfi" class="c">--</b><span>SFI</span></div>
+  <div class="stat" data-tip="kp"><b id="st-kp" class="g">--</b><span>Kp</span></div>
+  <div class="stat" data-tip="xray"><b id="st-xray" class="a">--</b><span>X-RAY</span></div>
+  <div class="stat" data-tip="sqi"><b id="st-sqi" class="g">--</b><span>SQI</span></div>
+  <div class="stat" data-tip="homesun"><b id="st-sun" class="a">--</b><span>SUN ELEV</span></div>
+  <div class="spacer"></div>
+  <button id="btn-monitor" data-tip="monitor"><span class="lamp"></span>PC SPEAKERS</button>
+  <button id="btn-listen" data-tip="listen"><span class="lamp"></span>BROWSER AUDIO</button>
+  <button id="btn-tips" data-tip="tooltips"><span class="lamp on"></span>TOOLTIPS</button>
+  <button id="btn-gloss" data-tip="glossary">GLOSSARY</button>
+  <button id="btn-about" data-tip="about">ABOUT</button>
+</header>
+
+<nav id="tabs">
+  <button data-tab="receive" class="active"><span class="n">1</span>RECEIVE</button>
+  <button data-tab="log"><span class="n">2</span>LOG</button>
+  <button data-tab="map"><span class="n">3</span>MAP</button>
+  <button data-tab="sky"><span class="n">4</span>SKYWATCH</button>
+  <button data-tab="lab"><span class="n">5</span>PROPAGATION LAB</button>
+  <button data-tab="db"><span class="n">6</span>DATABASE</button>
+  <button data-tab="missions"><span class="n">7</span>MISSIONS</button>
+  <button data-tab="radio"><span class="n">8</span>RADIO &amp; ANTENNA</button>
+  <button data-tab="system"><span class="n">9</span>SYSTEM</button>
+</nav>
+
+<main id="main">
+<!-- ====================================================== RECEIVE -->
+<section class="tab active" id="t-receive">
+  <div class="layout">
+    <div class="leftcol">
+      <div class="panel">
+        <h3 data-tip="console">AUDIO CONSOLE
+          <span class="tools">
+            <select id="preset" data-tip="presets"><option value="">— PRESET —</option></select>
+            <button id="nrlearn" data-tip="nrlearn">LEARN NOISE</button>
+            <label class="row" data-tip="gainmatch" style="gap:4px"><input type="checkbox" id="gainmatch" checked>GAIN-MATCH</label>
+          </span>
+        </h3>
+        <div class="row wrap" style="align-items:stretch">
+          <button id="rawbtn" data-tip="rawbtn">▶ PROCESSED<br><span class="tiny">[SPACE] = RAW</span></button>
+          <div class="col grow">
+            <div class="row"><span class="small dim" style="width:64px" data-tip="source">SOURCE</span><span id="srclabel" class="small c">—</span>
+              <span class="grow"></span><span class="small dim" data-tip="inlevel">IN</span><div class="bar" style="width:120px"><i id="inbar"></i></div>
+              <span class="small dim" data-tip="outlevel">OUT</span><div class="bar" style="width:120px"><i id="outbar"></i></div></div>
+            <div class="scope" id="specwrap"><canvas id="spec" height="160"></canvas><canvas class="ov" id="specov"></canvas></div>
+            <div id="speclegend" class="tiny" data-tip="spectrum">
+              <span><i style="background:#2de2ff"></i>RADIO IN</span><span><i style="background:#39ff8f"></i>CLEANED OUT</span>
+              <span><i style="background:rgba(255,59,78,.6)"></i>REMOVED</span><span><i class="dash" style="border-color:#ffb627"></i>NOISE FLOOR</span>
+              <span><i style="background:#e8fbff"></i>FILTER SHAPE</span><span class="a">┆ WHISTLE</span><span style="color:#ff4fd8">┆ HUM</span><span class="dim">▐ VOICE BAND</span>
+              <span class="grow"></span><button id="howto" class="tiny" data-tip="howto">? HOW TO READ</button>
+            </div>
+            <div class="wflabel tiny" data-tip="waterfall"><b class="c">RAW WATERFALL</b> <span class="dim">· straight from the radio (noise, hum, whistles and all)</span></div>
+            <div class="scope" id="wfwrap"><canvas id="wfall" height="84"></canvas><canvas class="ov" id="wfov"></canvas></div>
+            <div class="wflabel tiny" data-tip="wfclean"><b class="g">CLEANED WATERFALL</b> <span class="dim">· after the filter rack = what you hear</span>
+              <span class="grow"></span><span class="kindkey"><i style="background:#39ff8f"></i>SPEECH <i style="background:#ff4fd8"></i>MUSIC <i style="background:#ffb627"></i>NOISY PROGRAM <i style="background:#3a6878"></i>NOISE/SILENCE</span></div>
+            <div class="scope" id="wfcwrap"><canvas id="wfclean" height="84"></canvas><canvas class="ov" id="wfcov"></canvas></div>
+            <div id="specread" class="tiny" data-tip="waterfall">Hover over the spectrum or waterfall for a readout at any pitch.</div>
+          </div>
+        </div>
+      </div>
+      <div class="panel" id="idpanel">
+        <h3 data-tip="identify">IDENTIFY &amp; CAPTURE
+          <span class="tools"><span id="recinfo" class="tiny a"></span></span></h3>
+        <div class="row idrow">
+          <span class="small dim" data-tip="freq">TUNED</span><b id="id-freq" class="c">— kHz</b>
+          <button id="idbtn" class="grow" data-tip="identify">⌖ IDENTIFY</button>
+          <button id="langbtn" data-tip="langdetect">🗣 LANGUAGE</button><span id="id-lang" class="tiny dim" data-tip="langdetect"></span>
+          <button id="recbtn" data-tip="record">● REC</button><span id="recattach" class="tiny" data-tip="recattach"></span>
+          <button id="quicklog" class="warn" data-tip="quicklog">✎ LOG IT</button>
+        </div>
+        <div id="idnote" class="tiny"></div><div id="idpick" class="tiny"></div>
+        <div id="idlist" class="idstrip chips small"></div>
+      </div>
+      <div class="panel scroll" style="min-height:0">
+        <h3 data-tip="rack">SMART FILTER RACK <span class="tools"><button id="allauto" data-tip="allauto">ALL AUTO</button><button id="alloff" data-tip="alloff">ALL OFF</button></span></h3>
+        <div class="smartbar" id="smartbar">
+          <span class="dim tiny" data-tip="smartear">SMART EAR</span>
+          <button class="lampbtn" data-smart="self_tune" data-tip="selftune"><i></i>SELF-TUNE</button>
+          <button class="lampbtn" data-smart="lookahead" data-tip="lookahead"><i></i>LOOKAHEAD 200 ms</button>
+          <button class="lampbtn" data-smart="learn" data-tip="learn"><i></i>LEARN</button>
+          <button class="lampbtn" data-smart="ai_ear" data-tip="aiear"><i></i>AI EAR</button>
+          <button class="lampbtn" data-smart="hunt" data-tip="hunt"><i></i>SIGNAL HUNT</button>
+          <button class="lampbtn" data-smart="hunt_apply" data-tip="huntapply"><i></i>HUNT APPLIES</button>
+          <span class="grow"></span><span id="smartlat" class="tiny dim" data-tip="latency"></span>
+        </div>
+        <div class="rack" id="rack"></div>
+        <h4 style="margin-top:10px" data-tip="events">DSP EVENT FEED · WHAT CHANGED AND WHY</h4>
+        <div class="events" id="events"></div>
+      </div>
+    </div>
+    <div class="col scroll" style="min-height:0">
+      <div class="panel freqpanel">
+        <div class="row">
+          <div class="field grow" data-tip="freq"><label>TUNED FREQUENCY kHz</label><input id="r-freq" type="number" step="1" placeholder="e.g. 9420" autocomplete="off"></div>
+          <div class="field" data-tip="band"><label>BAND</label><b id="r-band" class="c" style="font-size:16px;min-width:50px">--</b></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3 data-tip="sqi">SIGNAL QUALITY</h3>
+        <canvas id="sqigauge" data-tip="sqi"></canvas>
+        <div class="trend" id="trend" data-tip="trend">— STEADY —</div>
+        <canvas id="sqispark" height="36" style="width:100%" data-tip="sqispark"></canvas>
+        <div class="metrics" style="margin-top:6px">
+          <div class="metric" data-tip="snr"><b id="m-snr">--</b><span>SNR dB</span></div>
+          <div class="metric" data-tip="noise"><b id="m-noise">--</b><span>NOISE dB</span></div>
+          <div class="metric" data-tip="flatness"><b id="m-flat">--</b><span>FLATNESS</span></div>
+          <div class="metric" data-tip="hum"><b id="m-hum">--</b><span>HUM dB</span></div>
+          <div class="metric" data-tip="impulse"><b id="m-imp">--</b><span>CLICKS/s</span></div>
+          <div class="metric" data-tip="fade"><b id="m-fade">--</b><span>FADE ±dB</span></div>
+          <div class="metric" data-tip="kind"><b id="m-kind">--</b><span>CONTENT</span></div>
+          <div class="metric" data-tip="bw"><b id="m-bw">--</b><span>PROGRAM BW</span></div>
+          <div class="metric" data-tip="hets"><b id="m-het">--</b><span>WHISTLES</span></div>
+        </div>
+        <div id="smartear" class="smartear" data-tip="smartear">
+          <div class="row"><span class="tiny dim" data-tip="radiosqi">RADIO SQI</span><b id="se-radio">--</b>
+            <span class="tiny dim" data-tip="heardsqi">→ HEARD SQI</span><b id="se-heard" class="g">--</b>
+            <span class="tiny dim" data-tip="vad">SPEECH</span><span class="vadbar"><i id="se-vad"></i></span></div>
+          <div class="row tiny"><span data-tip="fadeperiod">FADES <b id="se-fade">--</b></span>
+            <span id="se-risk" class="fadewarn" data-tip="faderisk">⚠ FADE INCOMING</span></div>
+          <div class="row tiny guide">
+            <button id="g-speech" data-tip="guidespeech">🗣 I HEAR SPEECH</button>
+            <button id="g-better" data-tip="guidebetter">▲ BETTER</button>
+            <button id="g-worse" class="warn" data-tip="guideworse">▼ WORSE</button>
+            <button id="g-hold" data-tip="guidehold">⏸ HOLD</button>
+            <span id="g-status" class="dim grow"></span></div>
+          <div id="se-hunt" class="tiny" data-tip="hunt"></div>
+          <div id="se-tuner" class="tiny dim" data-tip="selftune"></div>
+          <div id="se-ear" class="tiny" data-tip="aiear"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3 data-tip="radioState"><span id="rc-title">YOUR RADIO — CONTROLS</span>
+          <span class="tools"><button id="rc-edit" data-tip="radioEdit">⚙ EDIT</button></span></h3>
+        <div id="rc-knobs" class="knobrow"></div>
+        <div id="knobprompt" class="knobprompt" data-tip="knobprompt"></div>
+        <div id="rc-switches" class="knobrow" style="margin-top:6px"></div>
+        <div id="rc-log" class="tiny dim" style="margin-top:4px"></div>
+      </div>
+      <div class="panel">
+        <h3 data-tip="coach">COACH <span class="tools"><button id="ai-interp" data-tip="aiinterp">AI READ</button></span></h3>
+        <div id="alerts"></div>
+        <div id="coachtips"></div>
+        <div id="ai-out" class="small" style="white-space:pre-wrap;color:#cfeef6"></div>
+        <div class="row wrap" style="margin-top:6px">
+          <select id="exp-ctl" data-tip="experiment"></select>
+          <input id="exp-chg" placeholder="change (e.g. up 2 steps)" style="width:140px">
+          <button id="exp-go" data-tip="experiment">A/B TEST</button>
+        </div>
+        <div id="expbox" class="small" style="margin-top:6px"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ====================================================== LOG -->
+<section class="tab" id="t-log">
+  <div class="grid" style="grid-template-columns: 380px 1fr; height:100%">
+    <div class="panel scroll">
+      <h3 data-tip="logform">NEW LOG ENTRY</h3>
+      <form id="logform" class="col">
+        <div class="row logtop">
+          <div class="field grow" data-tip="logger"><label>LOGGED BY</label><input name="logger" id="lf-logger" list="lf-loggers" placeholder="your name" autocomplete="off" required><datalist id="lf-loggers"></datalist></div>
+          <button type="submit" class="warn" data-tip="logsave">SAVE LOG</button>
+        </div>
+        <div class="row"><div class="field grow"><label>UTC DATE/TIME</label><input name="ts_utc" type="datetime-local" step="60"></div>
+          <button type="button" id="lf-now">NOW</button></div>
+        <div class="row"><div class="field grow" data-tip="freq"><label>FREQ kHz</label><input name="freq_khz" type="number" step="0.1" required></div>
+          <button type="button" id="lf-cands" data-tip="identify">CANDIDATES</button></div>
+        <div id="lf-candlist" class="small"></div>
+        <div class="field" style="position:relative" data-tip="stationPick"><label>STATION <span class="dim">(leave blank if unidentified)</span></label><input name="station" autocomplete="off"><div id="lf-stpick" class="stpick hidden"></div></div>
+        <div class="row"><div class="field grow"><label>COUNTRY</label><input name="country"></div><div class="field grow"><label>LANGUAGE</label><input name="language"></div></div>
+        <div class="field"><label>TRANSMITTER SITE</label><input name="site"></div>
+        <div class="row"><div class="field grow"><label>TX LAT</label><input name="lat" type="number" step="0.0001"></div><div class="field grow"><label>TX LON</label><input name="lon" type="number" step="0.0001"></div></div>
+        <div class="row"><div class="field grow" data-tip="sinpo"><label>SINPO (5 digits)</label><input name="sinpo" maxlength="5" placeholder="34333"></div>
+          <div class="field grow" data-tip="idstatus"><label>ID STATUS</label><select name="id_status">
+            <option value="verified">VERIFIED (heard the ID)</option><option value="probable" selected>PROBABLE</option>
+            <option value="tentative">TENTATIVE (not sure)</option><option value="unidentified">UNIDENTIFIED</option></select></div></div>
+        <div class="field" data-tip="languageheard"><label>LANGUAGE HEARD</label><input name="language_heard" placeholder="e.g. Portuguese (Whisper 92%) or what you recognised"></div>
+        <div id="lf-alts" data-tip="alternates"></div>
+        <input type="hidden" name="alternates" value="[]">
+        <div class="field"><label>NOTES</label><textarea name="notes" rows="5" placeholder="What you heard: ID, music, language, interval signal, fading..."></textarea></div>
+        <div data-tip="capture"><div class="row"><h4 class="grow">SIGNAL CAPTURE</h4>
+          <button type="button" id="lf-capnow" class="tiny">📸 CAPTURE NOW</button><button type="button" id="lf-capx" class="tiny" title="detach">✕</button></div>
+          <div id="capcard"><span class="dim tiny">No signal capture attached. Press ✎ LOG IT or click a candidate on RECEIVE (or 📸 CAPTURE NOW here)
+            to freeze the last 30 s: raw and cleaned waterfall, SQI, measured SINPO, radio and filter settings.</span></div></div>
+        <div data-tip="recattach"><div class="row"><h4 class="grow">RECORDINGS TO ATTACH</h4>
+          <button type="button" id="lf-recsrefresh" class="tiny" title="look again for takes on this frequency">↻</button></div>
+          <div id="lf-recs" class="small"><span class="dim tiny">No recent recordings on this frequency.</span></div></div>
+        <input type="hidden" name="schedule_id"><input type="hidden" name="recording_id"><input type="hidden" name="capture_id">
+        <div class="tiny dim" data-tip="snapshot">On save, DX-HQ captures a full environment snapshot: local &amp; transmitter weather, space weather, ionosondes, path geometry, prediction, audio metrics, DSP, radio &amp; antenna settings.</div>
+        <button type="submit" class="big warn">SAVE LOG + SNAPSHOT</button>
+      </form>
+    </div>
+    <div class="col" style="min-height:0">
+      <div class="panel">
+        <h3>LOGBOOK <span class="tools"><input id="logq" placeholder="search" style="width:160px"><a class="btn" href="/api/log/export.csv">CSV</a><a class="btn" href="/api/dataset/export.jsonl" data-tip="dataset">DATASET .JSONL</a></span></h3>
+        <div id="logstats" class="small"></div>
+      </div>
+      <div class="panel scroll grow"><table id="logtable"></table></div>
+      <div class="panel scroll" style="max-height:34%"><h3 data-tip="recordings">RECORDINGS</h3><table id="rectable"></table></div>
+    </div>
+  </div>
+</section>
+
+<!-- ====================================================== MAP -->
+<section class="tab" id="t-map">
+  <div id="mapwrap">
+    <svg id="mapsvg"></svg>
+    <div id="radar" class="hidden"><canvas id="radarcv"></canvas></div>
+    <div id="maphud" class="panel">
+      <h3>MAP</h3>
+      <div class="seg" style="margin-bottom:6px"><button id="mv-map" class="on" data-tip="mapview">PLOT</button><button id="mv-radar" data-tip="radarview">RADAR</button><button id="mv-globe" data-tip="globeview">GLOBE</button></div>
+      <div class="col small">
+        <label class="row" data-tip="layerLogs"><input type="checkbox" id="ly-logs" checked> LOGGED DX (✕) + ARCS</label>
+        <label class="row" data-tip="layerOnair"><input type="checkbox" id="ly-onair"> ON-AIR TRANSMITTERS (□)</label>
+        <label class="row" data-tip="layerWish"><input type="checkbox" id="ly-wish" checked> WISHLIST TARGETS (◇)</label>
+        <label class="row" data-tip="layerIono"><input type="checkbox" id="ly-iono" checked> IONOSONDES (△ foF2)</label>
+        <label class="row" data-tip="layerCities"><input type="checkbox" id="ly-cities" checked> CITIES (■)</label>
+        <label class="row" data-tip="layerNight"><input type="checkbox" id="ly-night" checked> DAY/NIGHT + GREYLINE</label>
+        <label class="row" data-tip="layerAurora"><input type="checkbox" id="ly-aurora"> AURORAL OVAL</label>
+        <label class="row" data-tip="layerRings"><input type="checkbox" id="ly-rings" checked> RANGE RINGS</label>
+      </div>
+    </div>
+    <div id="mapzoom"><button id="zin" data-tip="zoom">+</button><button id="zout" data-tip="zoom">−</button><button id="zhome" data-tip="zoomhome">⌂</button><button id="zfull" data-tip="fullscreen">⛶</button></div>
+    <div id="maplegend" class="panel">
+      <div class="legend-item"><span class="g">⌖</span> HOME</div>
+      <div class="legend-item"><span style="color:#ff2d45">✕</span> MW &nbsp;<span style="color:#2de2ff">✕</span> LOW SW &nbsp;<span style="color:#ff4fd8">✕</span> HIGH SW</div>
+      <div class="legend-item"><span class="c">□</span> ON AIR &nbsp; <span style="color:#fff200">◇</span> WISH &nbsp; <span style="color:#ff4fd8">△</span> IONOSONDE &nbsp; <span style="color:#857256">■</span> CITY</div>
+    </div>
+    <div id="replay" class="panel" data-tip="replay"><div class="row"><button id="rp-play">▶ REPLAY LOG</button><input type="range" id="rp-slider" class="grow" min="0" max="100" value="100"><span id="rp-label" class="small a">ALL</span></div></div>
+    <div id="mapread" class="panel small" data-tip="crosshair"><div id="mr-pos">—</div><div id="mr-dist" class="dim">move cursor over map</div></div>
+  </div>
+</section>
+
+<!-- ====================================================== SKYWATCH -->
+<section class="tab" id="t-sky">
+  <div class="row" style="margin-bottom:8px"><h3 style="margin:0">SKYWATCH // ENVIRONMENT &amp; SPACE-WEATHER SITUATION ROOM</h3><span class="grow"></span>
+    <span id="sky-upd" class="small dim"></span><button id="sky-refresh">REFRESH FEEDS</button><button id="sky-brief" data-tip="briefing">AI BRIEFING</button></div>
+  <div id="sky-brief-out" class="panel hidden small" style="white-space:pre-wrap;margin-bottom:10px"></div>
+  <div class="grid sky" id="skygrid"></div>
+</section>
+
+<!-- ====================================================== LAB -->
+<section class="tab" id="t-lab">
+  <div class="grid" style="grid-template-columns: 1fr 380px">
+    <div class="col">
+      <div class="panel">
+        <h3 data-tip="xsec">PATH CROSS-SECTION // RAY TRACE <span class="tools"><span id="xs-title" class="small a"></span></span></h3>
+        <canvas id="xsec"></canvas>
+        <div class="row wrap small" style="margin-top:6px">
+          <div class="field" data-tip="xsSearch" style="position:relative"><label>SEARCH: FREQ kHz, STATION, SITE OR COUNTRY</label>
+            <input id="xs-q" placeholder="e.g. 6180 · Cuba · WRMI · Havana" style="width:250px" autocomplete="off"><div id="xs-res" class="xsres"></div></div>
+          <div class="field" data-tip="xsTx"><label>LOGGED ✕ / WISHLIST ◇★</label><select id="xs-tx" style="width:230px"></select></div>
+          <div class="field" data-tip="freq"><label>FREQ kHz <span id="xs-fv" class="a"></span></label><input id="xs-f" type="range" min="530" max="26000" step="10" value="9650" style="width:180px"></div>
+          <div class="field" data-tip="xsTime"><label>TIME (UTC) <span id="xs-tv" class="a"></span></label><input id="xs-t" type="range" min="-12" max="36" step="0.25" value="0" style="width:220px"></div>
+          <div class="field" data-tip="sfi"><label>SFI <span id="xs-sv" class="a"></span></label><input id="xs-sfi" type="range" min="65" max="250" step="1" style="width:120px"></div>
+          <div class="field" data-tip="kp"><label>Kp <span id="xs-kv" class="a"></span></label><input id="xs-kp" type="range" min="0" max="9" step="0.33" style="width:100px"></div>
+          <button id="xs-play" data-tip="xsPlay">▶ 24H</button><button id="xs-live">LIVE</button>
+        </div>
+        <div id="xs-info" class="small" style="margin-top:6px"></div>
+      </div>
+      <div class="panel"><h3 data-tip="heatmap">24-HOUR BAND OUTLOOK // YOUR LOCATION</h3><div id="heat" class="heat"></div></div>
+      <div class="panel"><h3 data-tip="globeview">CONNECTIONS GLOBE</h3><svg id="globe"></svg></div>
+    </div>
+    <div class="col">
+      <div class="panel"><h3 data-tip="forecast">48H PATH FORECAST <span class="tools"><button id="fc-win" class="tiny" data-tip="listenwindow">⏱ WINDOWS</button></span></h3><svg id="fc" style="width:100%;height:150px"></svg><div id="fc-best" class="small"></div></div>
+      <div class="panel"><h3 data-tip="layerColumn">IONOSPHERE ABOVE YOU</h3><canvas id="column" height="260" style="width:100%"></canvas></div>
+      <div class="panel"><h3>FIELD MANUAL // LESSONS</h3><div id="lessons"></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ====================================================== DATABASE -->
+<section class="tab" id="t-db">
+  <div class="panel" style="margin-bottom:10px">
+    <div class="row wrap">
+      <div class="field" data-tip="freq"><label>FREQUENCY kHz</label><input id="db-f" type="number" placeholder="9420" style="width:110px"></div>
+      <div class="field"><label>± kHz</label><input id="db-tol" type="number" value="2" style="width:60px"></div>
+      <div class="field grow"><label>SEARCH STATION / COUNTRY / LANGUAGE / SITE</label><input id="db-q" placeholder="e.g. Radio Romania, Cuba, Spanish"></div>
+      <div class="field"><label>BAND</label><select id="db-band"><option value="">ALL</option></select></div>
+      <div class="field"><label>SOURCE</label><select id="db-src"><option value="">ALL</option><option>EiBi</option><option>FCC</option><option>USER</option></select></div>
+      <div class="field" data-tip="dbWhen"><label>ON AIR</label><select id="db-when">
+        <option value="now">NOW</option><option value="3">NOW OR NEXT 3 H</option><option value="6">NOW OR NEXT 6 H</option>
+        <option value="12">NOW OR NEXT 12 H</option><option value="24">NEXT 24 H</option><option value="">ANY TIME</option></select></div>
+      <div class="field" data-tip="dbMin"><label>MIN CHANCE</label><select id="db-min">
+        <option value="0">ANY</option><option value="5">≥ 5 (long shot)</option><option value="10">≥ 10 (possible)</option>
+        <option value="30">≥ 30 (likely)</option><option value="55">≥ 55 (strong)</option></select></div>
+      <div class="field" data-tip="dbSort"><label>SORT BY</label><select id="db-sort">
+        <option value="possibility">POSSIBILITY</option><option value="now">CHANCE NOW</option><option value="soonest">ON AIR SOONEST</option>
+        <option value="freq">FREQUENCY</option><option value="distance">DISTANCE</option></select></div>
+      <button id="db-go" class="big">SEARCH</button>
+      <button id="db-add" data-tip="addStation">+ ADD STATION</button>
+    </div>
+  </div>
+  <div class="grid" style="grid-template-columns: 1fr 320px">
+    <div class="panel scroll" style="max-height:calc(100vh - 200px)"><table id="dbtable"></table></div>
+    <div class="col"><div class="panel"><h3 data-tip="sources">DATA SOURCES</h3><div id="srcs" class="small"></div></div></div>
+  </div>
+</section>
+
+<!-- ====================================================== MISSIONS -->
+<section class="tab" id="t-missions">
+  <div class="grid" style="grid-template-columns: 1fr 1fr">
+    <div class="panel scroll" style="max-height:calc(100vh - 120px)">
+      <h3 data-tip="recheck">RE-CHECK LIST // STATIONS YOU'VE HEARD</h3>
+      <div id="recheck"></div>
+    </div>
+    <div class="col">
+      <div class="panel"><h3 data-tip="tonight">TONIGHT'S TARGETS <span class="tools"><button id="wish-refresh">RECOMPUTE</button></span></h3><div id="tonight"></div></div>
+      <div class="panel scroll" style="max-height:calc(50vh - 60px)"><h3 data-tip="wishlist">WISHLIST // NOT YET RECEIVED <span class="tools"><button id="wish-add">+ ADD</button></span></h3><div id="mywish"></div><h4 style="margin-top:8px">SUGGESTED (POSSIBLE FROM YOUR LOCATION)</h4><table id="wishtable"></table></div>
+    </div>
+  </div>
+</section>
+
+<!-- ====================================================== RADIO & ANTENNA -->
+<section class="tab" id="t-radio">
+  <div class="grid" style="grid-template-columns: 1fr 1fr">
+    <div class="panel"><h3 data-tip="presetsRadio"><span id="preset-title">RADIO SETTING PRESETS</span> <span class="tools"><button id="preset-save">SAVE CURRENT</button></span></h3><div id="presets"></div>
+      <h3 style="margin-top:14px" data-tip="radioRef" id="radio-title">YOUR RADIO // QUICK REFERENCE</h3><div id="etonref" class="small"></div></div>
+    <div class="panel"><h3 data-tip="antennaProfiles">ANTENNA PROFILES <span class="tools"><button id="ant-new">+ NEW</button></span></h3><div id="ants"></div>
+      <h3 style="margin-top:14px" data-tip="antennaTips" id="ant-title">ANTENNA // BUILD NOTES</h3><div id="anttips" class="small"></div></div>
+    <div class="panel" style="grid-column: span 2"><h3 data-tip="analytics">SETTINGS ANALYTICS // WHAT WORKS BEST PER BAND</h3><div id="analytics" class="small"></div></div>
+  </div>
+</section>
+
+<!-- ====================================================== SYSTEM -->
+<section class="tab" id="t-system">
+  <div class="grid" style="grid-template-columns: 1fr 1fr">
+    <div class="panel">
+      <h3 data-tip="home">HOME LOCATION</h3>
+      <div class="row"><div class="field grow"><label>LATITUDE</label><input id="h-lat" type="number" step="0.0001"></div><div class="field grow"><label>LONGITUDE</label><input id="h-lon" type="number" step="0.0001"></div></div>
+      <div class="field" style="margin-top:6px"><label>LABEL</label><input id="h-label"></div>
+      <div class="row" style="margin-top:6px"><input id="h-q" class="grow" placeholder="search address or city (OpenStreetMap)"><button id="h-search">SEARCH</button><button id="h-geo" data-tip="geoloc">USE BROWSER</button></div>
+      <div id="h-results" class="small"></div>
+      <div class="row" style="margin-top:8px"><button id="h-save" class="warn">SAVE LOCATION</button><span id="h-grid" class="small c"></span></div>
+      <div class="tiny dim" style="margin-top:4px">Tip: you can also SHIFT+CLICK the map to set home.</div>
+    </div>
+    <div class="panel">
+      <h3 data-tip="operator">OPERATOR</h3>
+      <div id="sys-op"></div>
+      <h3 style="margin-top:14px" data-tip="antennaMain">ANTENNA</h3>
+      <div id="sys-ant"></div>
+      <div class="row" style="margin-top:8px"><button id="op-save" class="warn">SAVE OPERATOR &amp; ANTENNA</button>
+        <button id="setup-again" data-tip="setupAgain">RUN FIRST-TIME SETUP AGAIN</button></div>
+    </div>
+    <div class="panel" style="grid-column: span 2" id="sys-radio">
+      <h3 data-tip="radioProfile">RADIO &amp; CONTROLS <span class="tools"><button id="rd-save" class="warn">SAVE RADIO</button></span></h3>
+      <div class="tiny dim" style="margin-bottom:6px">Describe your receiver. Ticked controls appear on RECEIVE and are saved with every log; the COACH only ever suggests the ones you allow.</div>
+      <div id="sys-radio-form"></div>
+    </div>
+    <div class="panel" style="grid-column: span 2">
+      <h3 data-tip="theme">SCREEN THEME</h3>
+      <div id="sys-theme" class="themegrid"></div>
+    </div>
+    <div class="panel" style="grid-column: span 2">
+      <h3 data-tip="aisetup">AI SETUP // FOR THIS COMPUTER</h3>
+      <div id="sys-ai"></div>
+    </div>
+    <div class="panel">
+      <h3 data-tip="audioDevices">AUDIO DEVICES</h3>
+      <div class="field"><label>INPUT (radio headphone → line-in)</label><select id="a-in"></select></div>
+      <div class="field" style="margin-top:6px"><label>OUTPUT (PC speakers)</label><select id="a-out"></select></div>
+      <div class="row wrap" style="margin-top:8px">
+        <button id="a-start" class="warn">USE LINE-IN</button>
+        <button id="a-sim" data-tip="simulator">SIMULATOR</button>
+        <label class="btn" data-tip="filesource">PLAY FILE<input id="a-file" type="file" accept="audio/*" class="hidden"></label>
+        <button id="a-stop" class="danger">STOP</button>
+        <button id="a-cal" data-tip="calibrate">CALIBRATE LEVEL</button>
+      </div>
+      <div id="a-msg" class="small" style="margin-top:6px"></div>
+      <div id="simctl" class="col small" style="margin-top:8px"></div>
+    </div>
+    <div class="panel">
+      <h3 data-tip="inputcard">RADIO INPUT LEVEL &amp; PATH <span class="tools"><button id="in-refresh">REFRESH</button></span></h3>
+      <div id="incard" class="small"></div>
+    </div>
+    <div class="panel">
+      <h3 data-tip="aimodels">AI MODELS (LOCAL) <span class="tools"><button id="aim-refresh">REFRESH</button></span></h3>
+      <div id="aimodels" class="small"></div>
+    </div>
+    <div class="panel">
+      <h3 data-tip="hw">HARDWARE &amp; AI DIAGNOSTICS <span class="tools"><button id="hw-rescan">RESCAN</button></span></h3>
+      <div id="hw" class="small"></div>
+    </div>
+    <div class="panel">
+      <h3 data-tip="ollama">AI / OLLAMA</h3>
+      <div class="field"><label>OLLAMA HOST (can be another PC with a GPU)</label><input id="ai-host"></div>
+      <div class="row" style="margin-top:6px"><div class="field grow"><label>MODEL</label><select id="ai-model"></select></div>
+        <div class="field"><label>WHISPER MODEL</label><select id="ai-wm"><option>tiny</option><option>base</option><option>small</option><option>medium</option><option>large-v3</option></select></div>
+        <div class="field"><label>WHISPER DEVICE</label><select id="ai-wd"><option>auto</option><option>cpu</option></select></div></div>
+      <div class="row" style="margin-top:8px"><button id="ai-save" class="warn">SAVE</button><span id="ai-msg" class="small"></span></div>
+      <h3 style="margin-top:14px">INTERFACE</h3>
+      <label class="row"><input type="checkbox" id="ui-boot"> BOOT SEQUENCE ON LAUNCH</label>
+      <label class="row"><input type="checkbox" id="ui-reduced"> REDUCED MOTION</label>
+      <label class="row"><input type="checkbox" id="ui-sound" checked> CONTACT SOUND EFFECTS</label>
+    </div>
+    <div class="panel" style="grid-column: span 2" id="about">
+      <h3 data-tip="about">ABOUT DX-HQ</h3>
+      <div id="about-body"></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer id="statusbar">
+  <span id="sb-conn"><span class="lamp"></span>LINK</span>
+  <span id="sb-home" data-tip="home">HOME —</span>
+  <div id="ticker"><span id="ticker-text">DX-HQ ONLINE</span></div>
+  <span id="sb-ver"></span>
+</footer>
+
+<div id="tipbox"></div>
+<aside id="glossary"><div class="row"><h3 class="grow">GLOSSARY</h3><button id="gloss-x">✕</button></div><input id="gloss-q" placeholder="search terms" style="width:100%;margin:6px 0"><dl id="gloss-list"></dl></aside>
+<div id="modal"><div class="panel"><div class="row"><h3 class="grow" id="modal-title"></h3><button id="modal-x">✕</button></div><div id="modal-body"></div></div></div>
+<div id="toasts"></div>
+<div id="contact"><div id="contact-text"></div></div>
+
+<script type="module" src="/static/js/main.js"></script>
+</body>
+</html>

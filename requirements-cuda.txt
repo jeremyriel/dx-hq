@@ -1,0 +1,3 @@
+# NVIDIA GPU acceleration for faster-whisper (requires an NVIDIA driver to be installed separately)
+nvidia-cublas-cu12 ; sys_platform != "darwin"
+nvidia-cudnn-cu12>=9,<10 ; sys_platform != "darwin"

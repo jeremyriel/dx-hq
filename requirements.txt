@@ -1,0 +1,16 @@
+# DX-HQ core requirements
+fastapi>=0.110
+uvicorn[standard]>=0.29
+sounddevice>=0.4.6
+numpy>=1.26
+scipy>=1.12
+soundfile>=0.12
+sqlmodel>=0.0.16
+httpx>=0.27
+apscheduler>=3.10,<4
+astral>=3.2
+tomli-w>=1.0
+pytest>=8.0
+# Speech-to-text (CPU works everywhere; CUDA used automatically if present)
+faster-whisper>=1.0 ; platform_machine != "arm64" or sys_platform != "darwin"
+python-multipart>=0.0.9

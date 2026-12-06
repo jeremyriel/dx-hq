@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DX-HQ social cards</title>
+<!-- Source of docs/social/*.png. Rendered by tools/make_social.py: ?card=og|github|square|story -->
+<style>
+  @font-face { font-family: "VT323"; src: url(../../web/fonts/VT323-Regular.ttf) format("truetype"); }
+  @font-face { font-family: "JetBrains Mono"; src: url(../../web/fonts/JetBrainsMono.ttf) format("truetype"); font-weight: 100 800; }
+  :root { --grn: #39ff8f; --cyan: #2de2ff; --amber: #ffb627; --mag: #ff4fd8; --txt: #b8e6f0; --dim: #5f8b99; }
+  html, body { margin: 0; background: #000; }
+  .card { position: relative; overflow: hidden; box-sizing: border-box; color: var(--txt); font-family: "JetBrains Mono", monospace;
+    background: radial-gradient(ellipse at 18% 30%, #07261a 0%, #020805 50%, #000 100%); }
+  .card::before { content: ""; position: absolute; inset: 0; z-index: 0;
+    background-image: linear-gradient(rgba(57,255,143,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(57,255,143,.05) 1px, transparent 1px);
+    background-size: 32px 32px; }
+  .card::after { content: ""; position: absolute; inset: 0; z-index: 5; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0 1px, transparent 1px 3px),
+                radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,.55) 100%); }
+  .z { position: relative; z-index: 2; }
+  .brand { display: flex; align-items: center; gap: 26px; }
+  .mark { flex: none; filter: drop-shadow(0 0 10px rgba(57,255,143,.55)) drop-shadow(0 0 26px rgba(57,255,143,.25)); }
+  .word { font-family: "VT323", monospace; line-height: .78; letter-spacing: .04em; color: var(--grn);
+    text-shadow: 0 0 8px rgba(57,255,143,.85), 0 0 26px rgba(57,255,143,.45), 0 0 60px rgba(57,255,143,.2); }
+  .tag { font-weight: 700; letter-spacing: .28em; color: var(--cyan); text-shadow: 0 0 8px rgba(45,226,255,.5); }
+  .tag b { color: var(--amber); text-shadow: 0 0 8px rgba(255,182,39,.5); }
+  .head { font-weight: 800; color: #eafff3; line-height: 1.18; letter-spacing: -.01em; }
+  .head em { font-style: normal; color: var(--grn); text-shadow: 0 0 12px rgba(57,255,143,.45); }
+  ul.feat { list-style: none; padding: 0; margin: 0; display: grid; }
+  ul.feat li { display: flex; gap: 12px; align-items: baseline; color: var(--txt); }
+  ul.feat li::before { content: "▸"; color: var(--grn); text-shadow: 0 0 6px rgba(57,255,143,.6); }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; }
+  .chip { border: 1.5px solid #1d5a3c; padding: 6px 13px; border-radius: 999px; color: #c8ffe0; background: rgba(57,255,143,.06);
+    letter-spacing: .08em; font-weight: 600; }
+  .chip.a { border-color: #6a4f12; color: #ffd27a; background: rgba(255,182,39,.07); }
+  .url { color: var(--dim); letter-spacing: .12em; }
+  .url b { color: var(--cyan); font-weight: 600; }
+  .shot { position: absolute; z-index: 1; border-radius: 16px; overflow: hidden; border: 2px solid #1d5a3c;
+    box-shadow: 0 0 0 1px #000, 0 30px 80px rgba(0,0,0,.8), 0 0 60px rgba(57,255,143,.18); }
+  .shot img { display: block; width: 100%; }
+  .shot .lbl { position: absolute; left: 14px; bottom: 12px; font-size: 15px; font-weight: 700; letter-spacing: .18em; color: var(--grn);
+    background: rgba(0,0,0,.72); padding: 4px 10px; border-radius: 6px; border: 1px solid #1d5a3c; }
+
+  /* -------- 1200x630 Open Graph (X/Twitter, Facebook, LinkedIn, Discord, Slack) and 1280x640 GitHub -------- */
+  .wide { width: var(--w); height: var(--h); padding: 58px 64px; }
+  .wide .left { width: 600px; display: flex; flex-direction: column; gap: 22px; height: 100%; }
+  .wide .mark { width: 128px; height: 128px; }
+  .wide .word { font-size: 136px; }
+  .wide .tag { font-size: 16px; margin-top: 10px; }
+  .wide .head { font-size: 33px; margin-top: 8px; }
+  .wide ul.feat { gap: 7px; font-size: 19px; }
+  .wide .chips { font-size: 14px; margin-top: auto; }
+  .wide .url { font-size: 15px; }
+  .wide .shot.s1 { width: 640px; right: -70px; top: 70px; transform: perspective(1400px) rotateY(-14deg) rotateZ(1.5deg); }
+  .wide .shot.s2 { width: 470px; right: 210px; top: 330px; transform: perspective(1400px) rotateY(-10deg) rotateZ(-2deg); }
+
+  /* -------- 1080x1080 square (Instagram, Mastodon, Facebook feed) -------- */
+  .square { width: 1080px; height: 1080px; padding: 62px 70px; display: flex; flex-direction: column; gap: 22px; }
+  .square .mark { width: 124px; height: 124px; }
+  .square .word { font-size: 146px; }
+  .square .tag { font-size: 17px; margin-top: 10px; }
+  .square .head { font-size: 35px; }
+  .square .stage { position: relative; height: 400px; flex: none; }
+  .square .shot.s1 { width: 610px; left: 0; top: 0; transform: perspective(1500px) rotateY(10deg) rotateZ(-1.5deg); }
+  .square .shot.s2 { width: 430px; right: 0; top: 128px; transform: perspective(1500px) rotateY(-12deg) rotateZ(2deg); }
+  .square ul.feat { grid-template-columns: 1fr 1fr; gap: 10px 24px; font-size: 19px; }
+  .square .foot { display: flex; justify-content: space-between; align-items: center; margin-top: auto; }
+  .square .chips { font-size: 14px; }
+  .square .url { font-size: 16px; }
+
+  /* -------- 1080x1920 story / vertical (Instagram & Facebook stories, TikTok, Shorts thumbnail) -------- */
+  .story { width: 1080px; height: 1920px; padding: 86px 70px 70px; display: flex; flex-direction: column; gap: 26px; align-items: center; text-align: center; }
+  .story .brand { flex-direction: column; gap: 22px; }
+  .story .mark { width: 200px; height: 200px; }
+  .story .word { font-size: 206px; }
+  .story .tag { font-size: 22px; margin-top: 16px; }
+  .story .head { font-size: 50px; max-width: 920px; }
+  .story .stage { position: relative; width: 100%; height: 700px; flex: none; }
+  .story .shot.s1 { width: 800px; left: 20px; top: 0; transform: perspective(1600px) rotateX(8deg) rotateZ(-2deg); }
+  .story .shot.s2 { width: 540px; right: 0; top: 340px; transform: perspective(1600px) rotateY(-12deg) rotateZ(3deg); }
+  .story ul.feat { gap: 14px; font-size: 29px; text-align: left; }
+  .story .chips { justify-content: center; font-size: 19px; margin-top: auto; }
+  .story .url { font-size: 23px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<template id="mark">
+  <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+    <circle cx="32" cy="32" r="28" fill="none" stroke="#39ff8f" stroke-width="2.2"/>
+    <circle cx="32" cy="32" r="18" fill="none" stroke="#39ff8f" stroke-width="1" opacity=".55"/>
+    <circle cx="32" cy="32" r="8" fill="none" stroke="#39ff8f" stroke-width="1" opacity=".4"/>
+    <line x1="4" y1="32" x2="60" y2="32" stroke="#39ff8f" stroke-width=".4" opacity=".3"/>
+    <line x1="32" y1="4" x2="32" y2="60" stroke="#39ff8f" stroke-width=".4" opacity=".3"/>
+    <path d="M32 32 L32 4 A28 28 0 0 1 56.2 18 Z" fill="#39ff8f" opacity=".28"/>
+    <line x1="32" y1="32" x2="56.2" y2="18" stroke="#39ff8f" stroke-width="2.2" stroke-linecap="round"/>
+    <circle cx="32" cy="32" r="2.4" fill="#39ff8f"/>
+    <circle cx="44" cy="40" r="3" fill="#2de2ff"/><circle cx="20" cy="22" r="2" fill="#ff4fd8"/>
+  </svg>
+</template>
+<script>
+const card = new URLSearchParams(location.search).get('card') || 'og';
+const MARK = document.getElementById('mark').innerHTML;
+const URL_ = 'github.com/<b>jeremyriel/dx-hq</b>';
+const brand = `<div class="brand z">${MARK}<div><div class="word">DX-HQ</div><div class="tag">DX HEADQUARTERS <b>//</b> SW · MW</div></div></div>`;
+const chips = `<div class="chips z"><span class="chip">FREE &amp; OPEN SOURCE</span><span class="chip">RUNS LOCALLY</span>
+  <span class="chip">WINDOWS · macOS · LINUX</span><span class="chip a">ANY RADIO</span></div>`;
+const shotMap = `<div class="shot s1"><img src="../img/map.png" alt=""><span class="lbl">MAP · TRACES TO EVERY CATCH</span></div>`;
+const shotRx = `<div class="shot s2"><img src="../img/receive.png" alt=""><span class="lbl">LIVE AUDIO CLEANUP</span></div>`;
+const FEATS = ['Cleans hiss, hum &amp; static crashes live', 'Identifies what you’re hearing',
+  'Logs every catch with full conditions', 'Coaches which knob on <i>your</i> radio to turn',
+  'Space weather, greyline &amp; ionosondes', 'Optional local AI: transcripts &amp; language ID'];
+const root = document.getElementById('root');
+if (card === 'og' || card === 'github') {
+  const [w, h] = card === 'og' ? [1200, 630] : [1280, 640];
+  root.innerHTML = `<div class="card wide" style="--w:${w}px;--h:${h}px">${shotMap}${shotRx}
+    <div class="left z">${brand}
+      <div class="head">Your shortwave &amp; AM<br><em>listening headquarters.</em></div>
+      <ul class="feat">${FEATS.slice(0, 4).map(f => `<li>${f}</li>`).join('')}</ul>
+      ${chips}<div class="url z">${URL_}</div></div></div>`;
+} else if (card === 'square') {
+  root.innerHTML = `<div class="card square">${brand}
+    <div class="head z">Hear more. Identify it. Log it. <em>See it on the map.</em></div>
+    <div class="stage">${shotMap}${shotRx}</div>
+    <ul class="feat z">${[FEATS[0], FEATS[1], FEATS[2], FEATS[4]].map(f => `<li>${f}</li>`).join('')}</ul>
+    <div class="foot z">${chips}</div><div class="url z">${URL_}</div></div>`;
+} else {
+  root.innerHTML = `<div class="card story">${brand}
+    <div class="head z">The listening headquarters for <em>shortwave &amp; AM radio.</em></div>
+    <div class="stage">${shotMap}${shotRx}</div>
+    <ul class="feat z">${[FEATS[0], FEATS[1], FEATS[2], FEATS[3], FEATS[5]].map(f => `<li>${f}</li>`).join('')}</ul>
+    ${chips}<div class="url z">${URL_}</div></div>`;
+}
+</script>
+</body>
+</html>

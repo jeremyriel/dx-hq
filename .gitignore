@@ -1,0 +1,27 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local user data (database, config with home location, recordings, caches)
+data/
+
+# Downloaded on first launch by tools/fetch_assets.py
+web/vendor/
+web/geo/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.claude/settings.local.json
+
+# machine-specific Windows shortcut (holds this PC's paths)
+*.lnk
+
+# synthetic demo station (built by tools/make_demo.py / run.py --demo)
+data-demo/
+dist/
+

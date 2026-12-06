@@ -1,0 +1,13 @@
+{
+  "name": "DX-HQ",
+  "short_name": "DX-HQ",
+  "description": "Shortwave and medium-wave (AM) DX listening headquarters",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#03070b",
+  "theme_color": "#03070b",
+  "icons": [
+    { "src": "/static/dxhq-256.png", "sizes": "256x256", "type": "image/png" },
+    { "src": "/static/dxhq-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

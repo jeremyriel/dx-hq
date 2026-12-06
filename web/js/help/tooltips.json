@@ -1,0 +1,1206 @@
+{
+ "about": {
+  "title": "About",
+  "plain": "Who made DX-HQ, its open-source license (MIT), and credits for the data sources and libraries it uses."
+ },
+ "app": {
+  "title": "DX-HQ — DX Headquarters",
+  "plain": "Your mission-control for listening to distant (DX) radio stations on shortwave and AM. It cleans the audio from your radio, tells you which knobs to turn, predicts what you can hear, and keeps a log of everything you catch.",
+  "tech": "FastAPI + WebSocket backend, numpy/scipy DSP chain at 48 kHz, ionospheric prediction model, SQLite logbook with full environment snapshots.",
+  "gloss": "DX"
+ },
+ "utc": {
+  "title": "UTC / Zulu time",
+  "plain": "The world clock radio people use. Broadcast schedules are always in UTC, so log your catches in UTC too.",
+  "tech": "Coordinated Universal Time (≈ GMT). 'Z' suffix = Zulu. Local time = UTC + your offset.",
+  "gloss": "UTC"
+ },
+ "localtime": {
+  "title": "Local time",
+  "plain": "Your computer's local clock, shown for convenience.",
+  "tech": "Derived from the browser time zone."
+ },
+ "sfi": {
+  "title": "Solar Flux Index (SFI)",
+  "plain": "How 'bright' the Sun is in radio waves. A higher number means the upper atmosphere is more charged up, so higher shortwave frequencies can bounce back to Earth.",
+  "tech": "F10.7 cm solar radio flux (sfu), measured at Penticton. Correlates with EUV ionization of the F2 layer: higher SFI → higher foF2 → higher MUF.",
+  "why": [
+   [
+    "sfi>=150",
+    "SFI is {sfi} — very high: upper SW bands (15–21 MHz) should open strongly by day."
+   ],
+   [
+    "sfi>=100",
+    "SFI is {sfi} — moderate: 9–15 MHz good by day, 5–10 MHz at night."
+   ],
+   [
+    "sfi",
+    "SFI is {sfi} — low: the upper SW bands may stay closed; focus on 3–10 MHz and MW at night."
+   ],
+   [
+    "else",
+    "Waiting for live data."
+   ]
+  ],
+  "gloss": "SFI"
+ },
+ "kp": {
+  "title": "Kp index",
+  "plain": "A 0–9 'storm meter' for Earth's magnetic field. Calm (0–2) is good. Storms (5+) make signals crossing the polar regions weak and fluttery.",
+  "tech": "Planetary 3-hour geomagnetic K index. Kp≥5 = G1 storm: auroral-zone D/E-region absorption, F2 depletion, degraded high-latitude and night-time paths.",
+  "why": [
+   [
+    "kp>=5",
+    "Kp {kp}: geomagnetic STORM — expect poor reception on paths toward Europe/Asia over the pole and weaker MW at night."
+   ],
+   [
+    "kp>=4",
+    "Kp {kp}: unsettled/active — polar paths are degraded."
+   ],
+   [
+    "kp!=null",
+    "Kp {kp}: quiet — good conditions, especially for MW at night."
+   ],
+   [
+    "else",
+    "Waiting for data."
+   ]
+  ],
+  "gloss": "Kp"
+ },
+ "xray": {
+  "title": "Solar X-ray class",
+  "plain": "Measures solar flares. Big flares (M or X class) can suddenly wipe out shortwave on the daylight side of Earth for minutes to hours.",
+  "tech": "GOES 0.1–0.8 nm X-ray flux. A=1e-8, B=1e-7, C=1e-6, M=1e-5, X=1e-4 W/m². Flares cause Sudden Ionospheric Disturbances (SID / shortwave fade-out) by over-ionizing the D layer.",
+  "why": [
+   [
+    "xray && (xray[0]=='M' || xray[0]=='X')",
+    "Currently {xray}: FLARE — daylight HF paths may be blacked out right now."
+   ],
+   [
+    "xray",
+    "Currently {xray}: no flare impact."
+   ],
+   [
+    "else",
+    "—"
+   ]
+  ],
+  "gloss": "SWF"
+ },
+ "sqi": {
+  "title": "Signal Quality Index (SQI)",
+  "plain": "One number, 0–100, for how good the audio from your radio is right now. Watch it go up or down as you turn knobs.",
+  "tech": "Composite: speech-band SNR (up to 60 pts) + spectral flatness (program-like vs noise-like) minus penalties for hum, heterodynes, impulse noise, fading depth and clipping.",
+  "why": [
+   [
+    "sqi>=70",
+    "SQI {sqi|0}: solid copy — good time to record and log."
+   ],
+   [
+    "sqi>=45",
+    "SQI {sqi|0}: fair — try the COACH suggestions to improve it."
+   ],
+   [
+    "sqi>0",
+    "SQI {sqi|0}: weak — the signal is close to the noise."
+   ],
+   [
+    "else",
+    "No audio signal measured."
+   ]
+  ],
+  "gloss": "SNR"
+ },
+ "homesun": {
+  "title": "Sun elevation at home",
+  "plain": "How high the Sun is in your sky. Below about −6° means real darkness, which is when AM (MW) DX opens up.",
+  "tech": "Solar elevation = 90° − solar zenith angle at your coordinates. D-layer absorption scales with cos(zenith); it disappears ~30 min after sunset."
+ },
+ "monitor": {
+  "title": "PC speakers (monitor)",
+  "plain": "Plays the cleaned-up radio audio through this computer's speakers. Off by default.",
+  "tech": "sounddevice OutputStream at 48 kHz, ~50 ms latency. The simulator only plays when you enable this."
+ },
+ "listen": {
+  "title": "Browser audio",
+  "plain": "Streams the radio audio into this browser tab — so you can listen on a phone or another room if you open DX-HQ there.",
+  "tech": "16 kHz PCM over WebSocket, played with WebAudio. Start the server with --host 0.0.0.0 to reach it from other devices."
+ },
+ "tooltips": {
+  "title": "Tooltips",
+  "plain": "Turns these helper popups on or off. Rest the pointer on anything for 4 seconds for a plain explanation, the technical term, and why it matters right now. Moving away or clicking cancels it.",
+  "tech": "Three layers: plain → TECH → NOW (live, computed from current data). Hover delay 4 s (TIP_DELAY_MS in core.js)."
+ },
+ "glossary": {
+  "title": "Glossary",
+  "plain": "A searchable dictionary of radio and propagation terms."
+ },
+ "console": {
+  "title": "Audio console",
+  "plain": "Everything about the audio coming from your radio: the RAW/PROCESSED switch, the live spectrum, and level meters.",
+  "tech": "Input gain → filter rack → monitor/stream/recorder. Analysis taps run on the gained input."
+ },
+ "presets": {
+  "title": "DSP presets",
+  "plain": "One-click filter setups for common situations.",
+  "tech": "Sets enabled/auto state and parameters for every rack module."
+ },
+ "nrlearn": {
+  "title": "Learn noise",
+  "plain": "Tune to an empty spot (or wait for a pause) and press this so the noise reducer learns what the background hiss sounds like.",
+  "tech": "Snapshots the smoothed power spectrum as the noise floor estimate for the STFT Wiener filter (otherwise minimum-statistics tracking adapts automatically)."
+ },
+ "gainmatch": {
+  "title": "Gain-match",
+  "plain": "Makes RAW and PROCESSED equally loud so you judge the filters fairly — louder always sounds 'better' to our ears.",
+  "tech": "RMS of the raw path is scaled to match the processed path (slow-tracking, 0.25–4× range)."
+ },
+ "rawbtn": {
+  "title": "RAW / PROCESSED",
+  "plain": "Instantly compare the untouched radio audio with the cleaned-up version. Press SPACE anytime.",
+  "tech": "Both paths run continuously; the raw path is delayed to match the processing latency and crossfaded over 10 ms, so the switch is click-free."
+ },
+ "source": {
+  "title": "Audio source",
+  "plain": "Where the audio comes from: your radio's line-in, a test simulator, or an audio file.",
+  "tech": "Selectable in SYSTEM → AUDIO DEVICES."
+ },
+ "inlevel": {
+  "title": "Input level",
+  "plain": "How loud the radio audio arrives. Aim for the bar to be mostly in the middle; it should never hit the end (that's clipping/distortion).",
+  "tech": "Peak dBFS of the gained input block."
+ },
+ "outlevel": {
+  "title": "Output level",
+  "plain": "How loud the processed audio leaving the rack is.",
+  "tech": "Peak dBFS after processing."
+ },
+ "spectrum": {
+  "title": "Spectrum analyzer (live, measured)",
+  "plain": "Shows which pitches are in the audio right now and what the filters are doing to them. CYAN = what the radio sends. GREEN = what you actually hear. RED = what the filters removed. AMBER dashes = the background-noise floor at each pitch; anything near it is noise, anything well above it is the station. WHITE line = the shape of the filter rack (top = untouched, dips = cut). Voices live in the shaded 300–3000 Hz band.",
+  "tech": "4096-pt Hann FFT (11.7 Hz bins) of input and output at 10 Hz; per-bin minimum-statistics noise floor; white = combined |H(f)| of enabled IIR filters (high-pass, hum comb, heterodyne notches, band-pass, EQ) plus the spectral-NR Wiener gain, on its own 0…-40 dB scale. Markers: detected heterodynes, mains harmonics, program-bandwidth edge.",
+  "why": [
+   [
+    "hets && hets.length",
+    "Whistle(s) at {hets_txt} — look for the red gap where the notch cuts it."
+   ],
+   [
+    "hum_db>10",
+    "Hum {hum_db|0} dB above floor at {mains} Hz — magenta markers; HUM NOTCH removes them."
+   ],
+   [
+    "flatness>0.3",
+    "Cyan sits close to the amber floor: mostly noise — SPECTRAL NR / narrower band-pass will help."
+   ],
+   [
+    "else",
+    "Station audio sits well above the noise floor."
+   ]
+  ]
+ },
+ "waterfall": {
+  "title": "Waterfall",
+  "plain": "History of the incoming audio. Same pitch axis as the spectrum above (the 1k, 2k… lines line up), newest at the top scrolling down (left scale = seconds ago). Colour = loudness, NOT pitch: dark blue quiet → cyan → amber → red loud (key on the right). Steady vertical lines = whistles or hum; full-width flashes = static crashes; slow brightening/dimming = fading.",
+  "tech": "Spectrogram, brightness = dB, newest at top."
+ },
+ "rack": {
+  "title": "Smart filter rack",
+  "plain": "Each module fixes one kind of problem. ON uses it now. AUTO lets DX-HQ switch it on and tune it when it detects that problem. A pulsing amber SUGGESTED badge means the detectors think it would help — click the badge to accept.",
+  "tech": "Detectors run on the input: hum, heterodynes, flatness/SNR, impulse rate, fade depth, clipping, program bandwidth. Hysteresis (2 s on / 10 s off) prevents flapping."
+ },
+ "allauto": {
+  "title": "All AUTO",
+  "plain": "Let DX-HQ manage every filter automatically.",
+  "tech": "Sets auto=true on all modules; modules engage only when their detector condition persists."
+ },
+ "alloff": {
+  "title": "All OFF",
+  "plain": "Turn every filter off (pure pass-through with level meters).",
+  "tech": "Disables all modules and AUTO."
+ },
+ "events": {
+  "title": "DSP event feed",
+  "plain": "A running log of what the smart rack did and why.",
+  "tech": "Timestamped (UTC) engage/release/retune events from the SmartRack controller."
+ },
+ "trend": {
+  "title": "Trend",
+  "plain": "Is your reception getting better or worse over the last ~10 seconds? DX-HQ also warns you when it drops over a minute.",
+  "tech": "Mean SQI over the last 2 s compared with 8–12 s ago (±5 pts threshold); minute-scale alerts at ±15 pts.",
+  "why": [
+   [
+    "trend=='worsening'",
+    "Worsening — possibly fading, or the path is changing (dusk/dawn, MUF dropping). Try the COACH tips."
+   ],
+   [
+    "trend=='improving'",
+    "Improving — keep the current settings and consider recording."
+   ],
+   [
+    "else",
+    "Steady."
+   ]
+  ]
+ },
+ "sqispark": {
+  "title": "SQI history",
+  "plain": "The last ~60 seconds of signal quality.",
+  "tech": "Sampled at 2 Hz from the coach's rolling buffer."
+ },
+ "snr": {
+  "title": "Signal-to-noise ratio",
+  "plain": "How much louder the station is than the background noise. Above ~20 dB is comfortable listening; below ~6 dB is a struggle.",
+  "tech": "90th minus 10th percentile of speech-band (300–3000 Hz) frame power over a 10 s window.",
+  "why": [
+   [
+    "snr_db>=20",
+    "{snr_db|0} dB — comfortable."
+   ],
+   [
+    "snr_db>=8",
+    "{snr_db|0} dB — usable; Narrow bandwidth or NR may help."
+   ],
+   [
+    "else",
+    "{snr_db|0} dB — very weak."
+   ]
+  ],
+  "gloss": "SNR"
+ },
+ "noise": {
+  "title": "Noise floor",
+  "plain": "The level of the quietest moments — the background hiss and static.",
+  "tech": "10th percentile speech-band power (dB) over 10 s."
+ },
+ "flatness": {
+  "title": "Spectral flatness",
+  "plain": "0 = clearly music or voice; 1 = pure hiss. High values mean you're mostly hearing noise.",
+  "tech": "Geometric/arithmetic mean ratio of the 300–3000 Hz power spectrum (Wiener entropy)."
+ },
+ "hum": {
+  "title": "Hum level",
+  "plain": "Electrical buzz from the power line (60 Hz in North America). Usually caused by a ground loop between the radio and PC.",
+  "tech": "Peak at mains harmonics vs neighbouring bins, using a 1 s, 1 kHz-decimated FFT (resolves 50 vs 60 Hz).",
+  "why": [
+   [
+    "hum_db>12",
+    "{hum_db|0} dB at {mains} Hz — try a ground-loop isolator on the audio cable, and the HUM NOTCH."
+   ],
+   [
+    "else",
+    "Hum is low."
+   ]
+  ]
+ },
+ "impulse": {
+  "title": "Impulse rate",
+  "plain": "Clicks and crashes per second — lightning static, electric fences, switching power supplies, LED lights.",
+  "tech": "Samples exceeding 7× the running mean absolute level, counted as events/s."
+ },
+ "fade": {
+  "title": "Fading depth",
+  "plain": "How much the signal swells and fades. Skywave signals naturally fade as the ionosphere moves.",
+  "tech": "Standard deviation of 100 ms RMS envelope over 5 s (dB). Caused by multipath interference and polarization rotation (QSB).",
+  "gloss": "QSB"
+ },
+ "kind": {
+  "title": "Content",
+  "plain": "What the audio seems to be: speech, music, noise or silence.",
+  "tech": "Heuristic: flatness + SNR + syllabic envelope variance."
+ },
+ "bw": {
+  "title": "Program bandwidth",
+  "plain": "How high the station's audio actually goes. Anything above it is just hiss you can safely cut.",
+  "tech": "Highest frequency where the long-term spectrum exceeds the 5.5–8 kHz floor by 8 dB (97th percentile)."
+ },
+ "hets": {
+  "title": "Whistles (heterodynes)",
+  "plain": "Steady whistle tones, usually another station on a nearby frequency beating against yours.",
+  "tech": "Narrow spectral peaks >14 dB above a median baseline persisting ≥1.2 s, tracked across frames.",
+  "why": [
+   [
+    "hets && hets.length",
+    "Detected: {hets_txt}. Switch the radio to NARROW, and enable HETERODYNE NOTCH."
+   ],
+   [
+    "else",
+    "None detected."
+   ]
+  ],
+  "gloss": "Heterodyne"
+ },
+ "radioState": {
+  "title": "Your radio's controls",
+  "plain": "The controls your radio has, as you described it in SYSTEM → RADIO & CONTROLS. Set them to match the radio; the COACH suggests the next one to turn, and every log entry saves a copy. Dimmed controls are saved with logs but never suggested.",
+  "tech": "Rendered from config.radio.controls (has / coach / label / range). Values are attached to logs, recordings, quality samples and experiments for analytics."
+ },
+ "freq": {
+  "title": "Frequency (kHz)",
+  "plain": "The frequency shown on your radio's display, in kilohertz. AM band is 530–1710 kHz; shortwave is 2300–26100 kHz.",
+  "tech": "Used for band, station lookup and propagation prediction.",
+  "why": "Current: {freq} kHz ({band})."
+ },
+ "band": {
+  "title": "Band",
+  "plain": "The named broadcast band, like 31m or 49m (the number is the approximate wavelength).",
+  "tech": "ITU broadcast band allocations. Wavelength (m) ≈ 300 / frequency (MHz)."
+ },
+ "bandwidth": {
+  "title": "Bandwidth: Wide / Narrow",
+  "plain": "Wide sounds fuller; Narrow cuts out neighbouring stations and whistles but sounds more muffled.",
+  "tech": "Selects the IF filter (≈6 kHz vs ≈3 kHz typ). Narrower IF = less adjacent-channel interference and less noise power (+3 dB SNR for half the bandwidth).",
+  "why": [
+   [
+    "hets && hets.length",
+    "A whistle is present — NARROW is recommended."
+   ],
+   [
+    "else",
+    "Use WIDE when the signal is strong and clean."
+   ]
+  ]
+ },
+ "dxlocal": {
+  "title": "DX / Local switch",
+  "plain": "DX = full sensitivity for weak far stations. Local = turns the antenna down so strong signals don't overload the radio.",
+  "tech": "Front-end attenuator (~15–20 dB). Prevents intermodulation and overload with long external antennas."
+ },
+ "antenna": {
+  "title": "Antenna selector",
+  "plain": "Which antenna feeds the receiver right now (e.g. external, whip, ferrite). Saved with each log so you can compare.",
+  "tech": "Switch control from the radio profile."
+ },
+ "heading": {
+  "title": "Heading",
+  "plain": "Which way the radio (or a loop antenna) points, in degrees. On MW the ferrite bar is directional: broadside is loudest, end-on is the null.",
+  "tech": "Saved with each log; the ROTATE SWEEP fills it in."
+ },
+ "rfgain": {
+  "title": "RF gain",
+  "plain": "Sensitivity of the radio's first stage. More gain helps weak signals; less gain helps when the band is crowded and noisy.",
+  "tech": "Variable front-end gain/attenuation; reduces overload and intermod at the cost of sensitivity."
+ },
+ "treble": {
+  "title": "Treble",
+  "plain": "Turn down to reduce hiss.",
+  "tech": "Audio high-frequency tone control (post-detector)."
+ },
+ "bass": {
+  "title": "Bass",
+  "plain": "Turn down to reduce hum and rumble.",
+  "tech": "Audio low-frequency tone control."
+ },
+ "volume": {
+  "title": "Volume",
+  "plain": "With the headphone jack it also sets how loud the audio reaches the computer: keep the input meter mid-scale (peaks around −10 dBFS). With a fixed line out it does nothing for DX-HQ.",
+  "tech": "Headphone-out level feeds the input; too high clips the ADC."
+ },
+ "coach": {
+  "title": "COACH",
+  "plain": "Tells you the single best thing to try next on your radio, based on what it hears. It only suggests controls your radio has (SYSTEM → RADIO & CONTROLS). Top card = highest priority. Click ✕ to dismiss a tip for 2 minutes.",
+  "tech": "Rule engine over 45 s of live metrics + your radio profile and declared state; guided A/B experiments and the rotate sweep log results to the database for per-band learning."
+ },
+ "aiinterp": {
+  "title": "AI read",
+  "plain": "Ask the local AI (Ollama) to explain what's limiting reception right now.",
+  "tech": "Sends metrics, radio state and space weather to the configured Ollama model."
+ },
+ "experiment": {
+  "title": "Guided A/B test",
+  "plain": "Measures 5 s, asks you to change one thing, measures 5 s again, and tells you whether to keep it. Results are remembered per band.",
+  "tech": "Mean SQI comparison with a +2 point keep threshold; stored as Experiment rows."
+ },
+ "sweep": {
+  "title": "Rotate sweep (MW)",
+  "plain": "Guided measurement: point the radio at 0°, press MEASURE, turn 30°, repeat. DX-HQ finds the heading where the station is loudest and the null that rejects interference.",
+  "tech": "Mean SQI over 3 s per heading; polar plot of results."
+ },
+ "identify": {
+  "title": "Identify",
+  "plain": "Lists who is probably on this frequency right now, ranked by schedule and by whether the signal could physically reach you.",
+  "tech": "Schedule match (time/day) × propagation score × frequency closeness × language match (if transcribed)."
+ },
+ "record": {
+  "title": "Record",
+  "plain": "Records the audio (processed by default) to a FLAC file, tagged with the frequency, station and a full environment snapshot. You can transcribe it later.",
+  "tech": "48 kHz 16-bit FLAC + JSON sidecar in data/recordings."
+ },
+ "quicklog": {
+  "title": "Log it",
+  "plain": "Freezes the last 30 seconds of the signal (raw and cleaned waterfall, signal quality, a measured SINPO, your radio and filter settings) and jumps to the log form prefilled with the frequency, time and best candidate. Clicking a candidate card does the same.",
+  "tech": "POST /api/capture saves data/captures/<id>.npz (float16 spectrogram, 10 frames/s) + <id>.json; the log entry stores it under conditions.reception, alongside the full environment snapshot."
+ },
+ "capture": {
+  "title": "Signal capture",
+  "plain": "What the signal looked and measured like while you were listening, kept with the log entry: SQI average and range, SNR, fading, speech/music share, a SINPO estimated from the measurements (edit it to match your ear), and the two waterfalls.",
+  "tech": "Last 30 s of the signal tape: input and output spectra (384 bins to 6 kHz), per-frame SQI/SNR/fade/content class; SINPO digits from SNR, whistle/hum count, click rate, fade depth and SQI. The SQI saved with the log is the 30 s average."
+ },
+ "wfclean": {
+  "title": "Cleaned waterfall",
+  "plain": "The same history as the raw waterfall, but of the audio after the filter rack, which is what you hear. Hiss, hum and whistles the filters removed disappear here, so the station's speech or music stands out. The green bracket marks where the program audio sits, and the coloured strip at the left records what each moment was: green speech, magenta music, amber noisy program, grey noise or silence.",
+  "tech": "FFT of the output buffer (same window and scaling as the input), one row per meters frame; the bracket is the analyzer's measured program bandwidth (bw_lo–bw_hi); the strip is the content classifier (spectral flatness, SNR and envelope variance)."
+ },
+ "logform": {
+  "title": "Log entry",
+  "plain": "Record a station you heard. Use CANDIDATES to pull station details from the schedules.",
+  "tech": "Distance/bearing computed from transmitter coordinates; snapshot stored in conditions_json."
+ },
+ "sinpo": {
+  "title": "SINPO",
+  "plain": "Five 1–5 ratings: Signal strength, Interference, Noise, Propagation (fading), Overall. 55555 is perfect.",
+  "tech": "CCIR reporting code; 3 or better = usable.",
+  "gloss": "SINPO"
+ },
+ "snapshot": {
+  "title": "Environment snapshot",
+  "plain": "Every log, re-check and recording saves everything DX-HQ knows at that moment, to help predict propagation later (even with AI).",
+  "tech": "Time (UTC/local/solar), home & transmitter weather (Open-Meteo), SFI/Kp/A/X-ray/solar wind/Bz/alerts/aurora, ionosonde foF2/MUF/hmF2, path geometry, model prediction, audio metrics, DSP state, radio & antenna settings, notes."
+ },
+ "dataset": {
+  "title": "Dataset export",
+  "plain": "Download every log, re-check attempt and recording with its full snapshot, one JSON object per line — ready for analysis or machine learning.",
+  "tech": "NDJSON stream from /api/dataset/export.jsonl."
+ },
+ "recordings": {
+  "title": "Recordings",
+  "plain": "Your audio captures. Play them, transcribe them (speech-to-text + language detection), or link them to a log entry.",
+  "tech": "faster-whisper (CPU/CUDA) or mlx-whisper (Apple Silicon)."
+ },
+ "mapview": {
+  "title": "Plot view",
+  "plain": "A flat world plotting table.",
+  "tech": "Equirectangular projection, vector Natural Earth borders."
+ },
+ "radarview": {
+  "title": "Radar view",
+  "plain": "Everything placed by direction and distance from your home, with a rotating sweep.",
+  "tech": "Azimuthal-equidistant projection centred on home: straight lines from the centre are great-circle paths (the direction to point your antenna)."
+ },
+ "globeview": {
+  "title": "Globe view",
+  "plain": "A spinnable 3-D globe showing your connections. Drag to rotate.",
+  "tech": "Orthographic projection; arcs are great circles."
+ },
+ "layerLogs": {
+  "title": "Logged DX",
+  "plain": "Stations you have logged (✕), with lit arcs to your home. Brighter arcs = better SINPO.",
+  "tech": "Great-circle arcs; pulse speed scales with frequency."
+ },
+ "layerOnair": {
+  "title": "On-air transmitters",
+  "plain": "Transmitter sites broadcasting right now (top predicted).",
+  "tech": "From schedules on air at this UTC minute, best score per site."
+ },
+ "layerWish": {
+  "title": "Wishlist targets",
+  "plain": "Stations you haven't logged yet that may be possible. They brighten as their chance increases.",
+  "tech": "Max predicted score over the next 12 h."
+ },
+ "layerIono": {
+  "title": "Ionosondes",
+  "plain": "Real ionosphere-measuring stations. The number is foF2 — the highest frequency that bounces straight back down right now.",
+  "tech": "GIRO/NOAA data via KC2G, last 3 h, confidence ≥25.",
+  "gloss": "foF2"
+ },
+ "layerCities": {
+  "title": "Cities",
+  "plain": "Major cities for orientation. More appear as you zoom in.",
+  "tech": "Natural Earth populated places, filtered by population rank."
+ },
+ "layerNight": {
+  "title": "Day / night & greyline",
+  "plain": "The dark side of Earth and the dawn/dusk band. AM skywave works in the dark; greyline paths are often enhanced.",
+  "tech": "Terminator from the subsolar point; greyline band = solar zenith 84–96°."
+ },
+ "layerAurora": {
+  "title": "Auroral oval",
+  "plain": "Where the aurora is active. Signals crossing it get weak and fluttery.",
+  "tech": "SWPC OVATION model, probability ≥8%."
+ },
+ "layerRings": {
+  "title": "Range rings",
+  "plain": "Distance circles every 1000 km from home.",
+  "tech": "Geodesic circles."
+ },
+ "zoom": {
+  "title": "Zoom",
+  "plain": "Zoom in/out (mouse wheel also works). Drag to pan.",
+  "tech": "d3-zoom."
+ },
+ "zoomhome": {
+  "title": "Home",
+  "plain": "Reset the view to the whole world."
+ },
+ "fullscreen": {
+  "title": "Fullscreen",
+  "plain": "Expand the map to the full screen."
+ },
+ "replay": {
+  "title": "Log replay",
+  "plain": "Replays your catches in the order you logged them — watch your DX history light up.",
+  "tech": "Filters logged entries by timestamp."
+ },
+ "crosshair": {
+  "title": "Crosshair readout",
+  "plain": "Coordinates, Maidenhead grid square, and distance/bearing from your home for the point under the cursor.",
+  "tech": "Great-circle distance and initial bearing.",
+  "gloss": "Maidenhead"
+ },
+ "briefing": {
+  "title": "AI operator briefing",
+  "plain": "The local AI summarizes conditions and suggests what to try tonight.",
+  "tech": "Ollama chat with space weather, band board and wishlist targets."
+ },
+ "xsec": {
+  "title": "Path cross-section",
+  "plain": "A side view of the radio path from the transmitter to you over the curved Earth. Rays leave the transmitter, bend in the ionosphere and come back down. Above the MUF they escape to space; in daylight the D layer soaks them up.",
+  "tech": "Layer heights/densities from the model at each point; ray hops from secant-law geometry; opacity ∝ absorption; MUF vs frequency decides reflection.",
+  "why": "Path MUF is {muf} MHz for {xf} MHz; absorption {absorb} dB; {hops} hop(s)."
+ },
+ "xsTx": {
+  "title": "Transmitter",
+  "plain": "Pick one of your logged stations, a wishlist target, or an on-air transmitter to visualise.",
+  "tech": "Uses transmitter coordinates from the database."
+ },
+ "xsTime": {
+  "title": "Time scrub",
+  "plain": "Slide through the day and watch the path open and close — MW appears at dusk, high SW at midday.",
+  "tech": "Hours relative to now (UTC)."
+ },
+ "xsPlay": {
+  "title": "Play 24 h",
+  "plain": "Animate the next 24 hours."
+ },
+ "heatmap": {
+  "title": "24-hour band outlook",
+  "plain": "Green = band likely open from your location at that hour, red = closed.",
+  "tech": "Best-direction average of modelled scores on 16 sample paths per band per hour."
+ },
+ "forecast": {
+  "title": "Path forecast",
+  "plain": "How likely this station is to be heard over the next 48 hours. Grey = not scheduled.",
+  "tech": "Hourly model score × schedule."
+ },
+ "layerColumn": {
+  "title": "Ionosphere column",
+  "plain": "The layers of charged air above you right now. The D layer (bottom) only exists in daylight and absorbs AM signals. The F2 layer reflects shortwave.",
+  "tech": "Relative densities: D ∝ cos(χ)^1.3, E ∝ cos(χ)^0.5, F2 from foF2 model; heights in km.",
+  "gloss": "Ionosphere"
+ },
+ "onairOnly": {
+  "title": "On air now",
+  "plain": "Show only broadcasts scheduled right now.",
+  "tech": "Start/end UTC and day-of-week matching."
+ },
+ "stationPick": {
+  "title": "Station",
+  "plain": "Click the box to see the stations you've logged recently (ones logged on this frequency first), even if a name is already filled in. Pick one to fill in station, country, language and site; or type to filter or enter a new name.",
+  "tech": "Unique station names from your last 500 log entries, newest first."
+ },
+ "sunChannel": {
+  "title": "Sun channel",
+  "plain": "Pick what you see. 193 CORONA = the hot outer atmosphere (active regions and coronal holes). 171 LOOPS = magnetic loops where flares start. 304 PROMINENCES = flame-like clouds on the edge. 131 FLARES = flares light up here first. SPOTS = the sunspots in visible light. Each plays the last 48 hours as a loop; ⏸ stops it. The glow around the Sun pulses faster and hotter during C, M and X flares.",
+  "tech": "NASA SDO 'latest' 512 px movies (2.5-9 MB) fetched by DX-HQ, refreshed every 3 h and cached in data/cache. The movie only decodes while it's on screen."
+ },
+ "dbWhen": {
+  "title": "On air: time window",
+  "plain": "NOW shows only what is broadcasting this minute. The longer windows also show stations that come on later (or are on now and keep going), so you can plan which ones to try and when. ANY TIME shows every match, including ones not on air in the next 24 h.",
+  "tech": "Each schedule's start/end UTC and days are checked every 30 min (60 min for 12-24 h) through the window. The propagation model is run at up to 5 of those on-air times."
+ },
+ "dbMin": {
+  "title": "Minimum chance",
+  "plain": "Hide stations whose best chance in the window is below this. 'Possible' (10+) keeps weak stations you might still dig out; 'long shot' (5+) keeps nearly everything that could get through.",
+  "tech": "Filters on POSSIBILITY (the best modelled score while the station is on air in the window)."
+ },
+ "dbSort": {
+  "title": "Sort by",
+  "plain": "POSSIBILITY ranks by the best chance of hearing each station in the window. CHANCE NOW ranks by the chance this minute. ON AIR SOONEST puts the next stations to come on first. You can also click a column heading.",
+  "tech": "Sorting is done on the server before the 400-row cut, so the ranking covers every matching schedule."
+ },
+ "dbRank": {
+  "title": "Rank",
+  "plain": "Position in the current sort (1 = top)."
+ },
+ "dbWindow": {
+  "title": "Window",
+  "plain": "When this station gives you its best chance (UTC, and how long from now), the first stretch of its broadcast where it should be findable ('open': chance 10 or more), and when it comes on if it is off now.",
+  "tech": "Open = consecutive on-air samples whose nearest modelled score is at least 10. Times are to the nearest 30/60 min."
+ },
+ "dbPossibility": {
+  "title": "Possibility",
+  "plain": "0-100: the best chance of hearing this station at any point while it is on air in the window you picked (with NOW, the chance right now). It's the same propagation score as everywhere else, so 10+ means possible, 30+ likely, 55+ strong. Hover for the reasons at its best time.",
+  "tech": "Max of the path score at the sampled on-air times. The score includes distance, transmitter power and beam direction, MUF and D-layer absorption from the solar zenith along the path, live ionosonde corrections, SFI, Kp and X-ray flux, and the per-band bias learned from your own log. Recalculated every 30 min."
+ },
+ "addStation": {
+  "title": "Add station",
+  "plain": "Add your own station (for example a local AM station or one missing from the lists).",
+  "tech": "Stored with source USER."
+ },
+ "sources": {
+  "title": "Data sources",
+  "plain": "Where the station lists come from and when they were last updated.",
+  "tech": "EiBi (seasonal SW schedules), FCC AM Query, your own entries."
+ },
+ "recheck": {
+  "title": "Re-check list",
+  "plain": "Stations you've already heard, with when to try again: the same UTC time tomorrow, and the best predicted window. Mark each attempt HEARD or MISSED — DX-HQ learns from it.",
+  "tech": "Attempts store a full snapshot and adjust a per-band learned bias in the prediction model."
+ },
+ "tonight": {
+  "title": "Tonight's targets",
+  "plain": "The best stations you haven't logged yet over the next 12 hours, with the best time to try.",
+  "tech": "Max score over 2-hour steps for scheduled transmitters >400 km away."
+ },
+ "wishlist": {
+  "title": "Wishlist",
+  "plain": "Stations you want to hear. Your own entries plus automatic suggestions you could realistically catch.",
+  "tech": "Items are auto-marked achieved when you log that station."
+ },
+ "presetsRadio": {
+  "title": "Radio presets",
+  "plain": "Save your radio's control settings for situations that work (e.g. \"MW night DX\") and recall them.",
+  "tech": "Stored as JSON of the controls your profile has."
+ },
+ "antennaProfiles": {
+  "title": "Antenna profiles",
+  "plain": "Describe each antenna you try (type, length, unun/balun, coax, choke). The active one is saved with every log so you can compare antennas.",
+  "tech": "Linked to QualitySample and LogEntry rows."
+ },
+ "antennaTips": {
+  "title": "Antenna notes",
+  "plain": "Practical build and noise tips for the antenna type you chose in SYSTEM → ANTENNA.",
+  "tech": "Per-type notes; change the type in SYSTEM to see others."
+ },
+ "analytics": {
+  "title": "Settings analytics",
+  "plain": "Which settings and antennas gave the best signal quality on each band, learned from your listening sessions.",
+  "tech": "Average SQI of QualitySamples (every 10 s while audio runs), grouped by band × bandwidth × DX/Local × antenna."
+ },
+ "home": {
+  "title": "Home location",
+  "plain": "Where you listen from. Used for the map, distances, day/night, and all propagation predictions. Stored only on this computer.",
+  "tech": "lat/lon in data/config.toml; Maidenhead grid shown."
+ },
+ "geoloc": {
+  "title": "Browser location",
+  "plain": "Ask the browser for your position (you'll be asked for permission).",
+  "tech": "navigator.geolocation."
+ },
+ "audioDevices": {
+  "title": "Audio devices",
+  "plain": "Choose the computer input your radio is plugged into (line-in, mic jack, USB adapter or a virtual cable from SDR software) and where to play audio.",
+  "tech": "PortAudio devices; WASAPI/MME/DirectSound variants shown on Windows."
+ },
+ "simulator": {
+  "title": "Simulator",
+  "plain": "A fake radio signal for testing and learning the filters — add hum, whistles, static and fading and watch the rack react. Silent unless you turn on PC SPEAKERS.",
+  "tech": "Formant-filtered pulse train with syllabic envelope or synthetic chords, plus selectable impairments."
+ },
+ "filesource": {
+  "title": "Play file",
+  "plain": "Use a recorded audio file as the source (great for re-processing old recordings).",
+  "tech": "Looped playback, resampled to 48 kHz."
+ },
+ "calibrate": {
+  "title": "Calibrate level",
+  "plain": "Measures the input level for 3 seconds and tells you whether to raise or lower the radio volume.",
+  "tech": "Median and max block RMS (dBFS)."
+ },
+ "hw": {
+  "title": "Hardware & AI",
+  "plain": "Shows whether this computer has an NVIDIA GPU or Apple Silicon for faster speech-to-text, and installs the right add-ons.",
+  "tech": "nvidia-smi, CTranslate2 CUDA device count, platform/arm64 + mlx detection."
+ },
+ "ollama": {
+  "title": "Ollama",
+  "plain": "A free program that runs AI language models on your own computer (or another one on your network). DX-HQ uses it for briefings and explanations.",
+  "tech": "HTTP API /api/chat; configure host and model."
+ },
+ "mod-input": {
+  "title": "Input auto-level",
+  "plain": "Keeps the radio's audio at a healthy level: loud enough to work with, never so loud it distorts. AUTO LEVEL turns it down at once if peaks get too hot and back up slowly; dead air is ignored. With a fixed line out this (and your computer's input level) is the volume control; with the headphone jack, the radio's volume matters too.",
+  "tech": "Gain targets p99 block peaks at −6 dBFS over 5 s (±2 dB dead band, +1 dB/s up, −3 dB instantly when a peak crosses the tanh soft-clip knee at 0.8 ≈ −1.9 dBFS); blocks below −70 dBFS are excluded.",
+  "why": [
+   [
+    "clip>0.002",
+    "Clipping detected — lower the gain or the radio volume."
+   ],
+   [
+    "rms_db<-40",
+    "Input is weak ({rms_db|0} dBFS) — raise the gain or the radio volume."
+   ],
+   [
+    "else",
+    "Level OK ({rms_db|0} dBFS RMS)."
+   ]
+  ]
+ },
+ "mod-highpass": {
+  "title": "High-pass filter",
+  "plain": "Removes deep rumble and the bottom of the hum. AM voice has almost nothing useful below ~200 Hz.",
+  "tech": "4th-order Butterworth high-pass."
+ },
+ "mod-tones": {
+  "title": "DC / tone clean",
+  "plain": "Removes steady tones that aren't part of the broadcast, like the ~1 kHz whine cheap USB audio adapters put into the audio, plus any DC offset. Each notch is only a few hertz wide, so the voice is untouched.",
+  "tech": "1-pole DC blocker (R = 0.9995) + up to 6 IIR notches (Q = f/width) steered by a 0.5 Hz-resolution long-average line detector: narrow peaks >10 dB over local median, persistent ≥4 s, not on a mains harmonic.",
+  "why": [
+   [
+    "lines && lines.lines && lines.lines.length",
+    "Steady tone(s) found right now."
+   ],
+   [
+    "else",
+    "No steady tones at the moment."
+   ]
+  ]
+ },
+ "mod-hum": {
+  "title": "Hum / buzz",
+  "plain": "Removes power-line hum and buzz: 60 Hz and all its overtones up to about 2 kHz (120, 360, 420, 480, 600 Hz…). Buzz from chargers and rectifiers sits right in the voice range, so a plain hum filter misses it. Each notch is ~3 Hz wide and locked to the exact mains frequency, so speech passes.",
+  "tech": "Up to 33 IIR notches at k·f₀ (bandwidth 3 Hz) with f₀ measured to ±0.01 Hz from the strongest harmonic's parabolic peak in a 0.5 Hz spectrum; AUTO enables only harmonics >6 dB above local floor.",
+  "why": [
+   [
+    "hum_db>10",
+    "Hum detected: +{hum_db|0} dB at {mains} Hz."
+   ],
+   [
+    "else",
+    "Hum currently low."
+   ]
+  ]
+ },
+ "mod-blanker": {
+  "title": "Crash repair",
+  "plain": "Removes clicks and static crashes (lightning, electric fences, LED drivers) and rebuilds the few milliseconds underneath from the sound on either side, so there's no gap or dip. It only acts on short, broadband bursts, so voices and 's' sounds are left alone, and it backs off by itself if it starts firing too often.",
+  "tech": "Hit = |HP>4 kHz| > max(8·σ_MAD, −66 dBFS) AND 300–2000 Hz envelope > 2.5× its slow level AND quiet HP ring in ±5 ms (excluding ±1 ms). Gap ≤10 ms filled by forward+backward LPC(16) prediction with raised-cosine cross-fades; longer crashes ducked −12 dB. Rate >15/s raises the threshold.",
+  "why": [
+   [
+    "impulse_rate>3",
+    "{impulse_rate|1} clicks/s detected."
+   ],
+   [
+    "else",
+    "Few impulses right now."
+   ]
+  ]
+ },
+ "mod-het": {
+  "title": "Heterodyne notch",
+  "plain": "Finds steady whistles and cuts them out with very narrow filters that track the whistle.",
+  "tech": "Up to 4 IIR notches (Q≈30) steered to persistent spectral peaks.",
+  "why": [
+   [
+    "hets && hets.length",
+    "Whistle(s) at {hets_txt}."
+   ],
+   [
+    "else",
+    "No whistles detected."
+   ]
+  ]
+ },
+ "mod-bandpass": {
+  "title": "Band-pass",
+  "plain": "Keeps only the voice range and cuts hiss above it. AUTO sets the top edge to where the station's audio actually ends.",
+  "tech": "4th-order Butterworth band-pass; AUTO edges from program bandwidth estimate.",
+  "why": "Program audio extends to ~{bw_hi} Hz."
+ },
+ "mod-nr": {
+  "title": "Spectral noise reduction",
+  "plain": "Lowers background hiss between and under words. It listens to the gaps between words (the speech detector tells it when) to learn what the noise sounds like right now, and it follows the hiss as it rises and falls with shortwave fading. Too much makes voices sound 'underwater', so it's capped; SELF-TUNE finds the right strength.",
+  "tech": "1024-pt STFT; noise = VAD-gated recursive average (τ≈1 s) capped at 3× the minimum-statistics estimate; decision-directed a-priori SNR (Ephraim–Malah, α=0.98), gain ξ/(ξ+strength) floored at −max_atten dB, light temporal smoothing.",
+  "why": [
+   [
+    "flatness>0.25",
+    "Hiss-dominated audio (flatness {flatness|2}); NR should help."
+   ],
+   [
+    "else",
+    "Audio is fairly clean."
+   ]
+  ]
+ },
+ "mod-lms": {
+  "title": "LMS enhancer",
+  "plain": "The classic 'DSP noise reduction' from ham radios: it predicts the repeating parts of voice and drops the random noise.",
+  "tech": "Block-normalised LMS adaptive line enhancer (48 taps, 0.5 ms decorrelation delay)."
+ },
+ "mod-neural": {
+  "title": "Neural NR (AI)",
+  "plain": "A small neural network trained to separate speech from noise. For really weak, noisy speech it can do better than classic noise reduction. It runs entirely on this PC. Download the model once in SYSTEM → AI MODELS; AUTO switches it on only for speech buried in noise.",
+  "tech": "GTCRN (Rong et al., ICASSP 2024; ~48k params, MIT). Streaming ONNX at 16 kHz, 512/256 √Hann STFT, caches carried between frames; 48↔16 kHz polyphase resampling; wet/dry mix. Adds 32 ms delay (RAW stays aligned).",
+  "why": [
+   [
+    "snr_db<10",
+    "Speech is only {snr_db|0} dB above the noise: the AI denoiser can help."
+   ],
+   [
+    "else",
+    "Signal is clean enough for classic NR."
+   ]
+  ]
+ },
+ "mod-fadeeq": {
+  "title": "Fade equalizer",
+  "plain": "On shortwave the signal arrives by several paths that interfere, so 'holes' sweep through the audio and it goes thin, hollow or boomy for a few seconds. This compares the sound now with how the station normally sounds and gently fills the holes back in, only where there is real signal (not noise) to boost.",
+  "tech": "12 log bands 150–3600 Hz inside the NR's STFT. Short-term (≈0.3 s) vs long-term (≈20 s) speech-gated band power; correction = LT/ST minus its median (shape only), clipped to +depth/−0.6·depth, zeroed where band SNR < 3 dB, smoothed and held in gaps.",
+  "why": [
+   [
+    "tilt_var>3",
+    "Tone is swinging ±{tilt_var|1} dB: selective fading."
+   ],
+   [
+    "else",
+    "Tone is steady."
+   ]
+  ]
+ },
+ "mod-limiter": {
+  "title": "Soft limiter",
+  "plain": "The last safety stage: after all the boosting, it stops loud peaks from clipping your speakers or recordings.",
+  "tech": "2 ms lookahead peak limiter (1 ms chunks), instant attack, ~50 ms release, ceiling −1 dBFS."
+ },
+ "mod-agc": {
+  "title": "Smart leveler",
+  "plain": "Evens out fading without the usual side effect. Your radio already evens out the signal itself, so on a fade it's the hiss that comes up. A normal AGC would also turn up the pauses between words, which are pure noise. This one only turns up while someone is talking (or music is playing), holds still in pauses and deep fades, and with LOOKAHEAD it sees loud bursts coming and turns down before you hear them.",
+  "tech": "1 ms RMS follower on the undelayed signal; gain applied to the lookahead-delayed audio. Up-ramp only while VAD/program > 0.35 and block level > 2× the 3 s floor (otherwise hold, may still reduce). Up-rate 3000/release_ms dB/s; release auto-set from the measured fade period.",
+  "why": [
+   [
+    "fade_db>3",
+    "Fading ±{fade_db|1} dB — AGC recommended."
+   ],
+   [
+    "else",
+    "Fading is mild."
+   ]
+  ],
+  "gloss": "QSB"
+ },
+ "mod-comp": {
+  "title": "Compressor",
+  "plain": "Makes quiet and loud parts more even and easier to listen to.",
+  "tech": "RMS compressor (threshold, ratio, makeup gain)."
+ },
+ "mod-eq": {
+  "title": "Voice EQ",
+  "plain": "Adds clarity around 2 kHz (where consonants live) and tames harsh treble.",
+  "tech": "RBJ peaking EQ + high shelf."
+ },
+ "hunt": {
+  "title": "Signal hunt",
+  "plain": "When you're tuned to a frequency where a station should be audible (scheduled on air, ionosphere path open) but you hear nothing but noise, DX-HQ keeps experimenting: every so often it quietly runs the last few seconds of audio through different isolation recipes (tight voice filters with strong noise reduction, a line enhancer, a wide music filter, the AI denoiser) and checks whether any of them reveals speech or music. It tries often at first, then less often (up to every 5 minutes) while nothing turns up, and it also suggests one knob to try between tests.",
+  "tech": "Gate: identify(freq) has an on-air candidate with path OPEN/MARGINAL, and VAD speech share < 25% over 30 s and no speech/music class with SNR > 8 (dead air excluded). Evidence per recipe on a 6 s clip: Silero VAD top-20% probability ×100 + 2×(syllabic modulation gain) + 30×(flatness drop in 300–3000 Hz). First a sweep of recipes, then refinement of the best (band edges, NR strength, LMS). Interval 20 s ×2 per empty run to 300 s; 30 s while evidence is present.",
+  "why": [
+   [
+    "kind=='noise' || kind=='noisy'",
+    "Only noise right now ({kind}, SNR {snr_db|0} dB)."
+   ],
+   [
+    "else",
+    "Signal or program present."
+   ]
+  ]
+ },
+ "huntapply": {
+  "title": "Hunt applies",
+  "plain": "If the signal hunt finds a recipe that reveals a station, put it on the live filter rack straight away (AUTO is paused on those modules until the signal comes through properly, then everything returns to AUTO). Off = the hunt only reports what it found.",
+  "tech": "Applies the best recipe when evidence ≥ 0.5 VAD (or ≥ 0.3 with +3 dB modulation) and it beats the previous best; restores AUTO flags when speech share > 25% or the hunt stops."
+ },
+ "logger": {
+  "title": "Logged by",
+  "plain": "Who heard and logged this station. DX-HQ is shared, so each entry (and each re-check in MISSIONS) records the listener. This browser remembers your name.",
+  "tech": "LogEntry.logger / CheckAttempt.logger; searchable in the logbook; included in CSV and the dataset export."
+ },
+ "logsave": {
+  "title": "Save log",
+  "plain": "Same as the button at the bottom: saves the entry with the full environment snapshot and any attached signal capture."
+ },
+ "xsSearch": {
+  "title": "Find a transmitter",
+  "plain": "Type a frequency (e.g. 6180) to see every transmitter scheduled near it, or part of a station, site or country name (e.g. Cuba, WRMI, Havana). ◇ marks wishlist stations, ✕ ones you've logged. Pick one to animate its path to you.",
+  "tech": "GET /api/schedule?freq=…&tol=5 or ?q=… (EiBi/FCC/USER schedule with coordinates), merged with your log and wishlist."
+ },
+ "listenwindow": {
+  "title": "Listening window",
+  "plain": "When, in the next 48 hours, this station is both scheduled on air AND the ionosphere path to you is open. The best window is starred.",
+  "tech": "Propagation model stepped every 15 min with today's SFI/Kp held constant (deterministic; ionosonde correction for the first 3 h), combined with the schedule; contiguous OPEN/MARGINAL on-air runs ranked by peak score."
+ },
+ "smartear": {
+  "title": "Smart ear",
+  "plain": "The adaptive part of DX-HQ. A speech detector tells every filter when someone is talking. The filters adapt as conditions change, a silent tester keeps checking whether small setting changes would sound better, and DX-HQ remembers what worked for each band and time of day.",
+  "tech": "Silero VAD (local ONNX) → NR gap learning, leveler hold, VAD-gated SNR; HEARD analyzer on the output; SELF-TUNE offline A/B; LEARN kernel model + knob bandit (SQLite TuneSample); optional AI EAR (Whisper)."
+ },
+ "selftune": {
+  "title": "Self-tune",
+  "plain": "Every ~8 seconds DX-HQ quietly re-processes the last 4 seconds of real audio with one setting nudged up and down: noise-reduction strength, band-pass top, leveler speed, fade-EQ depth or crash threshold. It scores each version and keeps whichever made words stand out from the noise best. You never hear the tests.",
+  "tech": "Deep copy of the live chain, 3 candidates per knob (round robin over enabled AUTO blocks). Score = speech-vs-gap 300–3000 Hz level (VAD-gated) + 0.5×syllabic modulation ratio − speech loss beyond 1 dB. Applied if > +0.4; every result is a LEARN sample."
+ },
+ "lookahead": {
+  "title": "Lookahead",
+  "plain": "Delays the processed audio by 0.2 s so the leveler can see fades and loud bursts coming and react before you hear them. The RAW button stays in sync. Turn it off if you want the lowest delay, e.g. to hear knob changes instantly.",
+  "tech": "Shared 200 ms delay inside SMART LEVELER; total chain latency (NR 21 ms + lookahead + limiter 2 ms [+ neural 32 ms]) is mirrored on the RAW path."
+ },
+ "learn": {
+  "title": "Learn",
+  "plain": "DX-HQ remembers which settings worked: every self-tune result, every knob change you confirm, every A/B test, and when you prefer RAW. When you tune to a station it starts the filters where they worked best before in a similar situation (same band, time of day, noise). The coach also suggests the moves on your radio's knobs (the ones you allowed) that helped before on this band.",
+  "tech": "TuneSample rows with context (band, solar hour, SFI, Kp, noise, SNR, fade period, knobs). Starting values: kernel-weighted average of winning values (σ=2 h solar hour, SNR σ=8 dB, 14-day half-life, weight ∝ improvement), applied when n_eff ≥ 3. Knobs: UCB bandit per band × day/night."
+ },
+ "aiear": {
+  "title": "AI ear",
+  "plain": "Optional. Every ~25 seconds while someone talks, a small speech-recognition model on this PC listens to the last 8 seconds twice, once processed and once raw, and checks which one it understands better. That tells DX-HQ whether the filters really help you understand words, and it shows a live caption. The first use downloads Whisper tiny (~75 MB) and it uses some CPU in bursts.",
+  "tech": "faster-whisper tiny int8, CPU, 2 threads, beam 1. Score = length-weighted average segment log-prob; Δ = processed − raw (> +0.05 = helps). Feeds LEARN with the current parameter values."
+ },
+ "latency": {
+  "title": "Processing delay",
+  "plain": "How far behind the radio the processed sound is (mostly the lookahead; turn LOOKAHEAD off for minimum delay), and how much of each 20 ms audio block the processing needs. Near 100% the audio glitches, so above 60% DX-HQ pauses its background experiments, and it switches off the AI denoiser if this PC can't afford it.",
+  "tech": "Chain latency in ms (RAW delayed to match). Audio CPU = EMA of processing time ÷ block duration in the DSP thread; busy when > 60% or input queue > 3 blocks."
+ },
+ "radiosqi": {
+  "title": "Radio SQI",
+  "plain": "Signal quality of what arrives from the radio, before any filtering. Use it to judge your antenna and your radio's controls.",
+  "tech": "Input analyzer: VAD-gated SNR (or percentiles), spectral flatness, hum, whistles, clicks, fading, clipping."
+ },
+ "heardsqi": {
+  "title": "Heard SQI",
+  "plain": "Quality of what you actually hear after the filter rack: how clearly words stand out from the background. When it's above the radio SQI, the filters are helping. This is also the big gauge.",
+  "tech": "Output analyzer: speech-vs-gap SNR (≤55 pts) + syllabic modulation ratio 2–8 Hz vs 10–25 Hz (≤20 pts) + 25 − hum/whistle/click penalties."
+ },
+ "vad": {
+  "title": "Speech detector",
+  "plain": "Lights up while someone is talking. Every adaptive filter uses it: noise is learned in the pauses, and the leveler never turns pauses up.",
+  "tech": "Silero VAD v6 (ONNX, 16 kHz, 32 ms windows, fast attack / ~300 ms release), bundled with faster-whisper."
+ },
+ "fadeperiod": {
+  "title": "Fade cycles",
+  "plain": "How long the signal's slow ups and downs last. Shortwave fades typically come and go every few seconds to a minute; the leveler adjusts its speed to match.",
+  "tech": "Half-decay time of the autocorrelation of the 1 s speech-band level over the last 2 minutes."
+ },
+ "faderisk": {
+  "title": "Fade incoming",
+  "plain": "A small prediction model expects the signal to drop noticeably in the next few seconds, based on the rhythm of recent fades. Good moment to wait before judging a knob change.",
+  "tech": "AR(3) model fitted to the last 60 s of 1 s levels, iterated 8 s ahead; shown when the predicted drop exceeds ~9 dB."
+ },
+ "knobprompt": {
+  "title": "Knob change detected",
+  "plain": "The sound changed the way it does when a knob is turned. Answer YES and DX-HQ updates your knob settings and measures over the next few seconds whether it helped; that's how it learns what works on each band.",
+  "tech": "Step in treble tilt (2–3.5 kHz vs 0.3–1.2 kHz), bass level (150–300 vs 300–1000 Hz) or noise+signal floor (RF) > 4–5 dB and > 2.5σ of the previous 3 s, without a fade signature. SQI 8 s later minus before → LEARN sample."
+ },
+ "inputcard": {
+  "title": "Radio input level & path",
+  "plain": "Shows how strong the audio from the radio is at the computer, with tips for your operating system. On Windows it can switch the same USB adapter to the better WASAPI audio path in one click.",
+  "tech": "Raw p99 block peak before app gain; WASAPI device = same hardware name as the selected MME device."
+ },
+ "aimodels": {
+  "title": "Local AI models",
+  "plain": "The AI pieces DX-HQ uses, all running on this computer: the speech detector (already installed), the optional neural noise reducer (download once here), and the optional AI EAR (Whisper)."
+ },
+ "modOn": {
+  "title": "ON",
+  "plain": "Use this filter now."
+ },
+ "modAuto": {
+  "title": "AUTO",
+  "plain": "Let DX-HQ switch this filter on when needed and tune its settings automatically."
+ },
+ "suggested": {
+  "title": "Suggested",
+  "plain": "The detectors think this filter would help with what's in the audio right now. Click to enable it."
+ },
+ "sky-sun": {
+  "title": "The Sun",
+  "plain": "Live image of the Sun in extreme ultraviolet. Bright active regions produce flares and the radiation that powers the ionosphere.",
+  "tech": "SDO AIA 193 Å, refreshed every 30 min."
+ },
+ "sky-flux": {
+  "title": "Solar flux trend",
+  "plain": "The last 30 days of SFI. Rising = better high-frequency conditions.",
+  "tech": "Daily F10.7 (sfu)."
+ },
+ "sky-xray": {
+  "title": "X-ray flux",
+  "plain": "Live solar X-rays. Spikes are flares; above the M line, daylight shortwave can fade out.",
+  "tech": "GOES long channel, log scale."
+ },
+ "sky-kp": {
+  "title": "Geomagnetic activity",
+  "plain": "Recent and forecast Kp. Red bars = storms.",
+  "tech": "3-hour planetary Kp + NOAA forecast."
+ },
+ "sky-wind": {
+  "title": "Solar wind",
+  "plain": "The stream of particles from the Sun hitting Earth. Fast wind with a southward (negative) Bz can trigger storms within hours.",
+  "tech": "DSCOVR/ACE real-time solar wind: speed (km/s), density (p/cm³), IMF Bz (nT, GSM)."
+ },
+ "sky-iono": {
+  "title": "Ionosondes",
+  "plain": "Real measurements of the ionosphere near you. foF2 = highest frequency reflected straight up; MUF = highest usable for a 3000 km path.",
+  "tech": "KC2G/GIRO: foF2, MUF(3000)F2, hmF2."
+ },
+ "sky-local": {
+  "title": "Local conditions",
+  "plain": "Sunrise/sunset, Sun height, and weather at your location. Thunderstorms nearby mean static crashes (QRN) especially on AM.",
+  "tech": "astral + Open-Meteo (CAPE, weather code, lightning potential)."
+ },
+ "sky-board": {
+  "title": "Band conditions board",
+  "plain": "Military-style status per band: GREEN = open, AMBER = marginal, RED = closed, now and in the next hours.",
+  "tech": "Model scores over sample paths in 8 directions."
+ },
+ "sky-cycle": {
+  "title": "Solar cycle 25",
+  "plain": "Sunspot activity over the ~11-year solar cycle. The peak gives the best high-band conditions; we're past it now, so MW and lower SW get relatively better.",
+  "tech": "Monthly SSN with NOAA predicted range."
+ },
+ "sky-alerts": {
+  "title": "Space weather alerts",
+  "plain": "Official NOAA alerts and warnings.",
+  "tech": "SWPC alerts product."
+ },
+ "sky-layers": {
+  "title": "Ionosphere animation",
+  "plain": "Watch the layers above you change through the day: D appears at sunrise and vanishes at night; F2 rises at night.",
+  "tech": "Model layer profile vs local solar time."
+ },
+ "icon-home": {
+  "title": "Home",
+  "plain": "Your listening post."
+ },
+ "icon-dx": {
+  "title": "Logged station",
+  "plain": "A station you've logged. Click for details or to see its propagation path."
+ },
+ "icon-onair": {
+  "title": "On-air transmitter",
+  "plain": "A transmitter broadcasting now."
+ },
+ "icon-wish": {
+  "title": "Wishlist target",
+  "plain": "A station you haven't caught yet."
+ },
+ "score": {
+  "title": "Propagation score",
+  "plain": "0–100: how likely this station is to reach you right now (and how well).",
+  "tech": "Model SNR in 5 kHz mapped logistically: 15 dB ≈ 19, 25 dB = 50, 35 dB ≈ 81, 45 dB ≈ 95. Includes power, beam direction, MUF, absorption, Kp and your learned bias. Shown dim when that broadcast is off the air now."
+ },
+ "howto": {
+  "title": "How to read the analyzer",
+  "plain": "Opens a short illustrated guide: what the colours and lines mean, the pitch zones, and the patterns to look for (whistles, hum, static crashes, fading)."
+ },
+ "langdetect": {
+  "title": "LANGUAGE DETECT",
+  "plain": "Listens to the last ~8 s of what you hear and asks the local Whisper AI which language it is. Identify then boosts stations scheduled in that language and pushes down stations in a different language. Press it while someone is talking. Takes a few seconds; nothing leaves this PC.",
+  "tech": "faster-whisper tiny language-ID on processed audio (16 kHz). Match ×1.8; mismatch ×0.35 when confidence ≥ 60%. The AI EAR's last language is used automatically if it's fresh (< 3 min) but counts as low confidence."
+ },
+ "idstatus": {
+  "title": "ID STATUS",
+  "plain": "How sure you are of the station. VERIFIED = you heard it identify itself. PROBABLE = the schedule, path and language all fit and nothing else does. TENTATIVE = two or more stations fit about equally (or it's off-schedule); the others are saved as alternates. UNIDENTIFIED = you heard something but don't know what. Only VERIFIED and PROBABLE count in your totals, new-contact alerts, wishlist and the learning model. Upgrade an entry later by editing it.",
+  "tech": "LogEntry.id_status; COUNTED = verified, probable. Tentative entries stay in Missions re-check so you can confirm them."
+ },
+ "languageheard": {
+  "title": "LANGUAGE HEARD",
+  "plain": "The language you (or the AI) heard. It's often the best tie-breaker between two stations on the same frequency, and it's kept with the entry as evidence.",
+  "tech": "Free text; filled from 🗣 LANGUAGE detection when logging from RECEIVE."
+ },
+ "alternates": {
+  "title": "ALSO POSSIBLE",
+  "plain": "Other stations this catch could have been, saved with the entry so nothing is lost. ⇄ USE swaps one in as the station; ✕ rules one out.",
+  "tech": "alternates_json on the log entry (station, schedule id, confidence, language, on-air, path state)."
+ },
+ "guidespeech": {
+  "title": "I HEAR SPEECH",
+  "plain": "Press this when you can hear that someone is talking, even if you can't make out words or the language, and the SPEECH bar isn't moving. For the next 5 minutes (press again to extend; changing frequency ends it): the rack focuses on the voice band (300–3000 Hz, voice EQ on); noise reduction stops learning the voice as noise; the leveler keeps riding; and the SIGNAL HUNT starts voice-isolation experiments straight away, even if nothing is scheduled. Those experiments skip the music recipes and score on syllable rhythm, since the speech detector is what can't hear it. Press it again while it's lit to cancel. Each press is also saved as a labelled example for the learning model.",
+  "tech": "Guide.vad_for_chain: NR sees VAD ≥ 0.3 (no gap-noise learning, min-statistics only); leveler sees program ≥ 0.7. Speech-focus preset applied with AUTO held on highpass/bandpass/nr/eq/hum. Hunter: runs without presence/targets, recipes scored by score() = 100·VAD + 2·Δmod + 30·Δflatness, applied at ≥ 5. TuneSample source 'operator', param hint.speech."
+ },
+ "guidebetter": {
+  "title": "BETTER",
+  "plain": "\"That was a move in the right direction.\" The current sound becomes your reference, and SMART EAR keeps going the same way: if the last change raised noise reduction, it tries a bit more next; if it narrowed the band, it narrows a little further (it still checks each step doesn't hurt the meters). After a hunt recipe it keeps refining that recipe. Nothing pauses.",
+  "tech": "Guide.good = rack snapshot; directions[param] = sign of the last change (10 min); tuner.focus queues those params; the tuner tests 1 and 2 steps in that direction only and applies at gain > 0 (vs 0.4 normally). Positive TuneSample (+2)."
+ },
+ "guideworse": {
+  "title": "WORSE",
+  "plain": "\"Go back to what was working and try something else.\" The rack returns to the sound you last approved with BETTER (or, if you haven't pressed BETTER in the last 15 minutes, it undoes the latest automatic change). Those directions are avoided for 10 minutes, so the next experiments go elsewhere: the other direction, or other settings or recipes. Experiments carry on immediately. Your own rack clicks are never undone. To stop all changes and keep the sound as it is, use ⏸ HOLD.",
+  "tech": "Restore Guide.good (≤ 15 min old) or the last journal entry's 'before'; avoid[(param, dir)] 10 min for every move undone; AUTO held 10 min for undone AUTO changes; hunt recipe banned; tuner.kick() + hunter.next_run = 0; negative TuneSample (−2)."
+ },
+ "recattach": {
+  "title": "RECORDINGS TO ATTACH",
+  "plain": "Which recordings will be saved with your log entry. Any take you made on this frequency (±2 kHz) in the last 20 minutes that is not already attached is listed and ticked. A take that is still recording is tagged with the new entry and attaches the moment you press ■. After saving you get a confirmation with the number attached. 📈 ANALYZE measures the signal in a recording (SQI, SNR, speech share, content, bandwidth, hum, clicks, the best 10 seconds), the same meters as RECEIVE but over the whole take.",
+  "tech": "GET /api/recordings/pending?freq=; POST /api/log recording_ids[] + attach_active (sets recorder.tags.log_id); starting a new take saves the running one first. Analysis: dxhq/audio/recanalyze.py, stored in Recording.snapshot_json.analysis."
+ },
+ "guidehold": {
+  "title": "HOLD",
+  "plain": "Freeze the filter rack exactly as it is. While HOLD is on, SELF-TUNE, the SIGNAL HUNT's experiments and the AUTO modules make no changes. They keep measuring, so suggestions still show. Press ▶ RESUME to let them continue (they start with a fresh test straight away). Your own clicks in the rack still work while held.",
+  "tech": "Guide.hold → SmartRack.frozen (update() returns early), tuner/hunter skip their turn (guide.paused)."
+ },
+ "radioEdit": {
+  "title": "Edit your radio",
+  "plain": "Opens SYSTEM → RADIO & CONTROLS, where you choose which controls your radio has and which ones the coach may suggest.",
+  "tech": "config.radio"
+ },
+ "radioProfile": {
+  "title": "Radio & controls",
+  "plain": "Describe your receiver: start from a template, type the model, and tick the controls it really has. COACH MAY SUGGEST decides which ones the coach is allowed to recommend; untick controls you never want to touch during a session.",
+  "tech": "Templates are generic categories (dxhq/radio_templates.py); every field is editable. Knob scales (min/max) let thresholds work for 0–10, 1–9 or 0–100 dials."
+ },
+ "lineOut": {
+  "title": "Fixed-level line out",
+  "plain": "Tick this if the audio comes from a LINE OUT or REC OUT jack whose level does not change with the volume knob. Then DX-HQ never suggests the radio's volume and does the level itself. Untick it if you use the headphone jack.",
+  "tech": "line_out=true removes VOLUME from the coach and the learner."
+ },
+ "tone": {
+  "title": "Tone",
+  "plain": "A single tone control: darker hides hiss on weak signals, brighter suits clean, strong stations.",
+  "tech": "Audio tone control (post-detector). Treated like treble by the coach and knob-turn detection."
+ },
+ "agc": {
+  "title": "AGC",
+  "plain": "Automatic gain control speed. Slow often rides shortwave fading more smoothly; fast recovers quicker after static crashes.",
+  "tech": "Receiver AGC time constant."
+ },
+ "attenuator": {
+  "title": "Attenuator",
+  "plain": "Cuts the antenna signal by a fixed amount. Switch on when very strong signals overload the receiver (mushy audio, stations appearing everywhere).",
+  "tech": "Front-end pad before the first amplifier; trades sensitivity for intermod immunity."
+ },
+ "preamp": {
+  "title": "Preamp",
+  "plain": "Extra front-end gain for weak signals on a quiet band. Switch off on busy or noisy bands.",
+  "tech": "RF preamplifier; raises noise figure margin but also overload risk."
+ },
+ "radioRef": {
+  "title": "Quick reference",
+  "plain": "How each control on your radio affects DX reception, plus general tips. Built from your radio profile.",
+  "tech": "Only controls marked as present in SYSTEM → RADIO & CONTROLS are listed."
+ },
+ "antennaMain": {
+  "title": "Your antenna",
+  "plain": "Your everyday antenna: type, length and a description. Saved with your logs and used by the AI assistant and the coach (e.g. a big outdoor wire is more likely to overload a receiver).",
+  "tech": "config.antenna"
+ },
+ "operator": {
+  "title": "Operator",
+  "plain": "Your name or nickname (and an optional callsign). Used as the default \"logged by\" on new log entries.",
+  "tech": "config.operator"
+ },
+ "setupAgain": {
+  "title": "First-time setup",
+  "plain": "Runs the guided setup again: location, radio, antenna, audio and AI. Nothing is lost; it starts from your current settings.",
+  "tech": "setup.js"
+ },
+ "theme": {
+  "title": "Screen theme",
+  "plain": "Changes the look of DX-HQ: CLASSIC, PHOSPHOR, MODERN, TACTICAL or DEEP SPACE. Colours, fonts and scanlines change everywhere, including the waterfalls and maps. Saved on this computer.",
+  "tech": "CSS custom properties per [data-theme]; canvas code maps colours through core.js tc()."
+ },
+ "aisetup": {
+  "title": "AI setup",
+  "plain": "DX-HQ checks this computer (CPU, RAM, GPU, disk) and recommends a tier of local AI models. Nothing downloads until you press GET on an item, and each one shows its source and size first. Everything runs locally.",
+  "tech": "dxhq/ai/setup.py: tiers LITE / STANDARD / POWER; Whisper via faster-whisper or MLX, assistant via Ollama, GTCRN denoiser."
+ },
+ "demo": {
+  "title": "Demo data",
+  "plain": "You are looking at the synthetic demo station (UIC, Chicago). Logs, recordings and missions are made up; space weather is a frozen snapshot. Your own data is not touched.",
+  "tech": "DXHQ_DATA=data-demo, demo=true: no network refreshes."
+ }
+}

@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DX-HQ — 30 brand concepts</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anonymous+Pro:wght@400;700&family=Audiowide&family=Azeret+Mono:wght@400;600&family=Big+Shoulders+Display:wght@500;800&family=Black+Ops+One&family=Chakra+Petch:wght@400;600;700&family=Courier+Prime:wght@400;700&family=DotGothic16&family=Exo+2:wght@300;600;800&family=Fira+Code:wght@400;600&family=IBM+Plex+Mono:wght@400;600;700&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@400;700;800&family=Kode+Mono:wght@400;700&family=Major+Mono+Display&family=Martian+Mono:wght@400;700&family=Michroma&family=Nova+Mono&family=Orbitron:wght@400;700;900&family=Oxanium:wght@400;600;800&family=Press+Start+2P&family=Rajdhani:wght@500;700&family=Red+Hat+Mono:wght@400;600&family=Saira+Condensed:wght@500;800&family=Saira:wght@400;700&family=Share+Tech+Mono&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@400;700&family=Space+Mono:wght@400;700&family=Stardos+Stencil:wght@400;700&family=Syne:wght@500;800&family=Teko:wght@400;600&family=Tomorrow:wght@400;700&family=VT323&display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #050806; color: #cfe9d6; font: 14px/1.5 "Inter", system-ui, sans-serif; }
+  header.page { position: sticky; top: 0; z-index: 10; background: rgba(5,8,6,.94); backdrop-filter: blur(6px);
+    border-bottom: 1px solid #1b2f22; padding: 14px 28px; display: flex; gap: 24px; align-items: center; flex-wrap: wrap; }
+  header.page h1 { font: 800 20px "JetBrains Mono", monospace; color: #39ff8f; margin: 0; letter-spacing: .04em; }
+  header.page p { margin: 0; color: #8fb39b; max-width: 640px; font-size: 13px; }
+  #pick { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  #pick input { width: 440px; background: #0b130e; border: 1px solid #24432f; color: #b9ffd2; padding: 7px 10px;
+    font: 12px "JetBrains Mono", monospace; border-radius: 4px; }
+  #pick button, .tog { background: #0f1d14; border: 1px solid #2c5a3c; color: #9effc0; padding: 6px 10px; border-radius: 4px;
+    font: 600 11px "JetBrains Mono", monospace; cursor: pointer; }
+  #pick button:hover, .tog:hover { border-color: #39ff8f; }
+  .tog.on { background: #39ff8f; color: #03140a; border-color: #39ff8f; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 26px; padding: 26px 28px 80px; }
+  .card { border: 1px solid #1d3326; border-radius: 10px; overflow: hidden; background: #08100b; }
+  .card .meta { padding: 12px 16px 14px; display: grid; gap: 8px; border-top: 1px solid #1d3326; }
+  .meta .row { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .meta .num { font: 800 13px "JetBrains Mono", monospace; color: #39ff8f; }
+  .meta .name { font-weight: 800; letter-spacing: .03em; }
+  .meta .fam { color: #7fa38b; font-size: 12px; }
+  .meta .fonts { font: 12px "JetBrains Mono", monospace; color: #a6c9b1; }
+  .meta .idea { color: #9bb9a5; font-size: 12.5px; }
+  .sw { display: flex; gap: 4px; flex-wrap: wrap; }
+  .sw span { display: grid; place-items: end start; width: 62px; height: 40px; border-radius: 4px; padding: 3px 4px;
+    font: 9px "JetBrains Mono", monospace; color: #000; border: 1px solid rgba(255,255,255,.08); }
+  .sw span.dk { color: #fff; }
+  .tg { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  /* --- the mini HUD (each card sets its own custom properties) --- */
+  .hud { position: relative; background: var(--bg); color: var(--txt); padding: 0; min-height: 300px; overflow: hidden;
+    font-family: var(--mono); }
+  .hud.grid { background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 22px 22px; background-color: var(--bg); }
+  .hud.scan::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0 1px, transparent 1px 3px); }
+  .hud.crt { border-radius: 18px; margin: 10px; box-shadow: inset 0 0 70px rgba(0,0,0,.85), 0 0 0 6px #0c0c0c, 0 0 0 7px #222; }
+  .hud .top { display: flex; align-items: center; gap: 14px; padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+  .hud .mark { width: 54px; height: 54px; flex: none; }
+  .hud .word { font-family: var(--disp); color: var(--pri); font-size: 34px; line-height: 1; letter-spacing: var(--track, .02em);
+    font-weight: var(--dw, 700); text-shadow: var(--glow); }
+  .hud .tagl { font-family: var(--mono); color: var(--dim); font-size: 10.5px; letter-spacing: .18em; margin-top: 4px; text-transform: uppercase; }
+  .hud .tabs { display: flex; gap: 2px; padding: 8px 16px 0; font-size: 11px; letter-spacing: .08em; }
+  .hud .tabs b { padding: 5px 10px; border: 1px solid var(--line); border-bottom: none; color: var(--dim); font-weight: 600; border-radius: var(--rad) var(--rad) 0 0; }
+  .hud .tabs b.on { color: var(--bg); background: var(--pri); border-color: var(--pri); }
+  .hud .body { display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px; padding: 10px 16px 12px; border-top: 1px solid var(--line); }
+  .hud .panel { border: 1px solid var(--line); background: var(--panel); padding: 8px 10px; border-radius: var(--rad); }
+  .hud .panel h4 { margin: 0 0 6px; font: 600 10px var(--mono); letter-spacing: .16em; color: var(--acc); }
+  .hud .wf { height: 64px; display: grid; grid-template-columns: repeat(48, 1fr); gap: 1px; }
+  .hud .wf i { display: block; }
+  .hud .sinpo { display: flex; gap: 6px; align-items: flex-end; height: 64px; }
+  .hud .sinpo div { flex: 1; display: grid; gap: 2px; align-content: end; text-align: center; font-size: 10px; color: var(--dim); }
+  .hud .sinpo div i { display: block; background: var(--pri); border-radius: 1px; box-shadow: var(--glow); }
+  .hud .row2 { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
+  .hud .btn { font: 700 11px var(--mono); padding: 5px 10px; border: 1px solid var(--pri); color: var(--pri); background: transparent;
+    letter-spacing: .1em; border-radius: var(--rad); }
+  .hud .btn.solid { background: var(--pri); color: var(--bg); }
+  .hud .btn.warn { border-color: var(--warn); color: var(--warn); }
+  .hud .freq { font-family: var(--disp); font-size: 26px; color: var(--pri); text-shadow: var(--glow); }
+  .hud .freq small { font-family: var(--mono); font-size: 11px; color: var(--dim); }
+  .hud .tick { padding: 6px 16px; font-size: 11px; color: var(--dim); border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; letter-spacing: .06em; }
+  .hud .tick b { color: var(--acc); font-weight: 600; }
+  .hud .tick em { color: var(--warn); font-style: normal; }
+  .hud .stl { font-size: 11px; line-height: 1.6; }
+  .hud .stl span { color: var(--acc2); }
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>DX-HQ // 30 BRAND CONCEPTS</h1>
+  <p>Each card shows a logo mark, wordmark, font pairing, palette and a mini app screen. Mix freely: tick
+     <b>LOGO</b>, <b>PALETTE</b> and <b>FONTS</b> on any cards (they can come from different concepts) and ★ any
+     runner-ups to ship as extra selectable themes. Then copy the line on the right and paste it to Claude.</p>
+  <div id="pick"><input id="picktxt" readonly value="Tick LOGO / PALETTE / FONTS on the cards…"><button id="copy">COPY</button></div>
+</header>
+<main id="grid"></main>
+
+<script>
+// ---------------------------------------------------------------- logo marks (SVG strings, 64x64 viewBox)
+const M = {
+  radar: (c) => `<circle cx="32" cy="32" r="28" fill="none" stroke="${c.pri}" stroke-width="2.5"/>
+    <circle cx="32" cy="32" r="18" fill="none" stroke="${c.pri}" stroke-width="1.2" opacity=".55"/>
+    <circle cx="32" cy="32" r="8" fill="none" stroke="${c.pri}" stroke-width="1.2" opacity=".4"/>
+    <path d="M32 32 L32 4 A28 28 0 0 1 56.2 18 Z" fill="${c.pri}" opacity=".28"/>
+    <line x1="32" y1="32" x2="56.2" y2="18" stroke="${c.pri}" stroke-width="2.5"/>
+    <circle cx="44" cy="40" r="3" fill="${c.acc}"/><circle cx="20" cy="22" r="2" fill="${c.acc2}"/>`,
+  ppi: (c) => `<rect x="2" y="2" width="60" height="60" rx="6" fill="${c.panel}" stroke="${c.pri}" stroke-width="2"/>
+    <circle cx="32" cy="32" r="24" fill="none" stroke="${c.pri}" stroke-width="1" opacity=".6"/>
+    <circle cx="32" cy="32" r="14" fill="none" stroke="${c.pri}" stroke-width="1" opacity=".45"/>
+    <line x1="8" y1="32" x2="56" y2="32" stroke="${c.pri}" stroke-width=".8" opacity=".4"/>
+    <line x1="32" y1="8" x2="32" y2="56" stroke="${c.pri}" stroke-width=".8" opacity=".4"/>
+    <path d="M32 32 L52 18 A24 24 0 0 1 56 32 Z" fill="${c.pri}" opacity=".45"/>
+    <circle cx="47" cy="25" r="2.6" fill="${c.acc}"/><circle cx="22" cy="42" r="2" fill="${c.warn}"/>`,
+  mast: (c) => `<line x1="32" y1="22" x2="32" y2="60" stroke="${c.pri}" stroke-width="3"/>
+    <line x1="22" y1="60" x2="32" y2="40" stroke="${c.pri}" stroke-width="2"/><line x1="42" y1="60" x2="32" y2="40" stroke="${c.pri}" stroke-width="2"/>
+    <circle cx="32" cy="18" r="4" fill="${c.pri}"/>
+    <path d="M22 8 A14 14 0 0 0 22 28" fill="none" stroke="${c.acc}" stroke-width="2.5"/>
+    <path d="M42 8 A14 14 0 0 1 42 28" fill="none" stroke="${c.acc}" stroke-width="2.5"/>
+    <path d="M14 2 A22 22 0 0 0 14 34" fill="none" stroke="${c.acc}" stroke-width="2" opacity=".55"/>
+    <path d="M50 2 A22 22 0 0 1 50 34" fill="none" stroke="${c.acc}" stroke-width="2" opacity=".55"/>`,
+  wave: (c) => `<circle cx="32" cy="32" r="29" fill="none" stroke="${c.pri}" stroke-width="2.5"/>
+    <path d="M6 32 Q12 14 18 32 T30 32 T42 32 T54 32 T58 32" fill="none" stroke="${c.pri}" stroke-width="3" stroke-linecap="round"/>
+    <path d="M6 32 Q12 44 18 32 T30 32" fill="none" stroke="${c.acc}" stroke-width="1.5" opacity=".7"/>`,
+  scope: (c) => `<rect x="3" y="7" width="58" height="50" rx="5" fill="${c.panel}" stroke="${c.pri}" stroke-width="2"/>
+    ${[17,27,37,47].map(y=>`<line x1="5" y1="${y}" x2="59" y2="${y}" stroke="${c.pri}" stroke-width=".5" opacity=".35"/>`).join('')}
+    ${[15,25,35,45,55].map(x=>`<line x1="${x}" y1="9" x2="${x}" y2="55" stroke="${c.pri}" stroke-width=".5" opacity=".35"/>`).join('')}
+    <path d="M5 32 C11 10, 17 10, 22 32 S33 54, 38 32 S49 10, 59 32" fill="none" stroke="${c.pri}" stroke-width="2.6"/>`,
+  globe: (c) => `<circle cx="32" cy="32" r="27" fill="none" stroke="${c.pri}" stroke-width="2.5"/>
+    <ellipse cx="32" cy="32" rx="12" ry="27" fill="none" stroke="${c.pri}" stroke-width="1.2" opacity=".6"/>
+    <line x1="5" y1="32" x2="59" y2="32" stroke="${c.pri}" stroke-width="1.2" opacity=".6"/>
+    <path d="M9 22 Q32 14 55 22" fill="none" stroke="${c.pri}" stroke-width="1" opacity=".45"/>
+    <path d="M9 42 Q32 50 55 42" fill="none" stroke="${c.pri}" stroke-width="1" opacity=".45"/>
+    <path d="M14 44 Q30 0 52 20" fill="none" stroke="${c.acc}" stroke-width="2.6" stroke-dasharray="3 3"/>
+    <circle cx="14" cy="44" r="3.2" fill="${c.acc}"/><circle cx="52" cy="20" r="3.2" fill="${c.acc2}"/>`,
+  greyline: (c) => `<circle cx="32" cy="32" r="27" fill="${c.panel}" stroke="${c.pri}" stroke-width="2.5"/>
+    <path d="M32 5 A27 27 0 0 1 32 59 Q20 32 32 5 Z" fill="${c.pri}" opacity=".85"/>
+    <path d="M32 5 Q20 32 32 59" fill="none" stroke="${c.acc}" stroke-width="2.4"/>
+    <circle cx="44" cy="26" r="2.4" fill="${c.bg}"/>`,
+  bounce: (c) => `<path d="M4 58 L60 58" stroke="${c.dim}" stroke-width="2"/>
+    <path d="M4 14 Q32 2 60 14" fill="none" stroke="${c.acc}" stroke-width="2" stroke-dasharray="2 3"/>
+    <path d="M6 58 L20 14 L34 58 L48 14 L58 44" fill="none" stroke="${c.pri}" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="6" cy="58" r="3.5" fill="${c.pri}"/><circle cx="58" cy="44" r="3.5" fill="${c.acc2}"/>`,
+  prompt: (c) => `<rect x="3" y="9" width="58" height="46" rx="5" fill="${c.panel}" stroke="${c.pri}" stroke-width="2"/>
+    <path d="M12 24 L22 32 L12 40" fill="none" stroke="${c.pri}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="27" y="37" width="18" height="4" fill="${c.pri}"><animate attributeName="opacity" values="1;0;1" dur="1.1s" repeatCount="indefinite"/></rect>`,
+  pixel: (c) => { const px = ["0000011000000","0000100100000","0001011010000","0010100101000","0000001000000","0000001000000","0000011100000","0000101010000","0001001001000","0010001000100","0100001000010","0000001000000","0001111111000"];
+    return px.map((r,y)=>[...r].map((v,x)=>v==='1'?`<rect x="${6+x*4}" y="${6+y*4}" width="4" height="4" fill="${y<4?c.acc:c.pri}"/>`:'').join('')).join(''); },
+  badge: (c) => `<path d="M32 3 L57 17 L57 47 L32 61 L7 47 L7 17 Z" fill="${c.panel}" stroke="${c.pri}" stroke-width="2.5"/>
+    <text x="32" y="38" text-anchor="middle" font-family="var(--disp)" font-size="18" font-weight="800" fill="${c.pri}">DX</text>
+    <path d="M17 46 Q32 52 47 46" fill="none" stroke="${c.acc}" stroke-width="1.6"/>`,
+  dial: (c) => `<path d="M6 44 A26 26 0 0 1 58 44" fill="none" stroke="${c.pri}" stroke-width="2.5"/>
+    ${Array.from({length:11},(_,i)=>{const a=Math.PI*(1-i/10);const r1=26,r2=i%5?22:18;return `<line x1="${32+r1*Math.cos(a)}" y1="${44-r1*Math.sin(a)}" x2="${32+r2*Math.cos(a)}" y2="${44-r2*Math.sin(a)}" stroke="${c.pri}" stroke-width="${i%5?1.2:2}"/>`}).join('')}
+    <line x1="32" y1="44" x2="46" y2="22" stroke="${c.warn}" stroke-width="2.6" stroke-linecap="round"/>
+    <circle cx="32" cy="44" r="4" fill="${c.acc}"/><rect x="10" y="50" width="44" height="8" rx="2" fill="none" stroke="${c.dim}" stroke-width="1.2"/>`,
+  stencil: (c) => `<rect x="4" y="4" width="56" height="56" fill="none" stroke="${c.pri}" stroke-width="3" stroke-dasharray="10 4"/>
+    <text x="32" y="41" text-anchor="middle" font-family="Stardos Stencil" font-weight="700" font-size="24" fill="${c.pri}">DX</text>
+    <circle cx="52" cy="12" r="3" fill="${c.warn}"/>`,
+  glitch: (c) => `<text x="32" y="44" text-anchor="middle" font-family="var(--disp)" font-weight="700" font-size="30" fill="${c.acc2}" transform="translate(-2,1)">DX</text>
+    <text x="32" y="44" text-anchor="middle" font-family="var(--disp)" font-weight="700" font-size="30" fill="${c.acc}" transform="translate(2,-1)">DX</text>
+    <text x="32" y="44" text-anchor="middle" font-family="var(--disp)" font-weight="700" font-size="30" fill="${c.pri}">DX</text>
+    <rect x="4" y="27" width="56" height="3" fill="${c.bg}"/><rect x="10" y="36" width="44" height="2" fill="${c.bg}"/>`,
+  aurora: (c) => `<defs><linearGradient id="au${c.id}" x1="0" x2="1"><stop offset="0" stop-color="${c.pri}"/><stop offset=".6" stop-color="${c.acc}"/><stop offset="1" stop-color="${c.acc2}"/></linearGradient></defs>
+    ${[0,1,2,3].map(i=>`<path d="M4 ${50-i*9} Q20 ${20-i*6} 34 ${38-i*8} T60 ${26-i*6}" fill="none" stroke="url(#au${c.id})" stroke-width="${4-i*.7}" opacity="${1-i*.2}" stroke-linecap="round"/>`).join('')}
+    <circle cx="32" cy="60" r="2" fill="${c.pri}"/>`,
+  orbit: (c) => `<circle cx="32" cy="32" r="12" fill="${c.pri}" opacity=".9"/>
+    <ellipse cx="32" cy="32" rx="29" ry="11" fill="none" stroke="${c.acc}" stroke-width="2" transform="rotate(-22 32 32)"/>
+    <circle cx="57" cy="22" r="3.4" fill="${c.acc2}"/>
+    <path d="M26 28 Q32 22 38 28" fill="none" stroke="${c.bg}" stroke-width="2"/>`,
+  waterfall: (c) => { let s=`<rect x="3" y="3" width="58" height="58" rx="4" fill="${c.panel}" stroke="${c.pri}" stroke-width="2"/>`;
+    for (let y=0;y<10;y++) for (let x=0;x<10;x++){ const d=Math.abs(x-4.5+Math.sin(y)*1.2); const v=Math.max(0,1-d/3.2)*(0.6+0.4*Math.sin(y*1.7+x)); if(v>.08) s+=`<rect x="${7+x*5}" y="${7+y*5}" width="5" height="5" fill="${v>.6?c.acc:c.pri}" opacity="${(.25+v*.75).toFixed(2)}"/>`; }
+    return s; },
+  sonar: (c) => `<circle cx="32" cy="32" r="28" fill="none" stroke="${c.pri}" stroke-width="1.2" opacity=".35"/>
+    <circle cx="32" cy="32" r="20" fill="none" stroke="${c.pri}" stroke-width="1.6" opacity=".6"/>
+    <circle cx="32" cy="32" r="12" fill="none" stroke="${c.pri}" stroke-width="2.2"/>
+    <circle cx="32" cy="32" r="4" fill="${c.pri}"/>
+    <circle cx="32" cy="32" r="28" fill="none" stroke="${c.acc}" stroke-width="2"><animate attributeName="r" values="4;29" dur="2.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0" dur="2.4s" repeatCount="indefinite"/></circle>`,
+  circuit: (c) => `<rect x="20" y="20" width="24" height="24" rx="3" fill="${c.panel}" stroke="${c.pri}" stroke-width="2.4"/>
+    <text x="32" y="37" text-anchor="middle" font-family="var(--disp)" font-size="11" font-weight="700" fill="${c.pri}">DX</text>
+    ${[[26,20,26,8,14,8],[38,20,38,4],[44,28,58,28],[44,38,52,38,52,50],[38,44,38,60],[26,44,26,54,10,54],[20,36,6,36],[20,26,12,26,12,14]].map(p=>{let d=`M${p[0]} ${p[1]}`;for(let i=2;i<p.length;i+=2)d+=` L${p[i]} ${p[i+1]}`;const e=p.slice(-2);return `<path d="${d}" fill="none" stroke="${c.acc}" stroke-width="1.8"/><circle cx="${e[0]}" cy="${e[1]}" r="2.4" fill="${c.acc}"/>`}).join('')}`,
+  hexgem: (c) => `<path d="M32 4 L56 18 L56 46 L32 60 L8 46 L8 18 Z" fill="${c.pri}"/>
+    <path d="M32 4 L32 60 M8 18 L56 46 M56 18 L8 46" stroke="${c.bg}" stroke-width="1.4" opacity=".55"/>
+    <path d="M32 16 L45 24 L45 40 L32 48 L19 40 L19 24 Z" fill="${c.bg}" opacity=".25"/>`,
+  dots: (c) => { let s=''; const L=["01110","10001","10001","10001","01110"]; const R=["10001","01010","00100","01010","10001"];
+    L.forEach((r,y)=>[...r].forEach((v,x)=>{ s+=`<circle cx="${8+x*5}" cy="${20+y*6}" r="2" fill="${v==='1'?c.pri:c.line}"/>`; }));
+    R.forEach((r,y)=>[...r].forEach((v,x)=>{ s+=`<circle cx="${36+x*5}" cy="${20+y*6}" r="2" fill="${v==='1'?c.acc:c.line}"/>`; }));
+    return s; },
+  morse: (c) => `<rect x="2" y="16" width="60" height="32" rx="16" fill="none" stroke="${c.pri}" stroke-width="2.2"/>
+    <rect x="10" y="29" width="12" height="6" rx="3" fill="${c.pri}"/><circle cx="27" cy="32" r="3" fill="${c.pri}"/><circle cx="34" cy="32" r="3" fill="${c.pri}"/>
+    <rect x="40" y="29" width="12" height="6" rx="3" fill="${c.acc}"/><circle cx="56" cy="32" r="0" fill="${c.acc}"/>`,
+  yagi: (c) => `<line x1="6" y1="32" x2="58" y2="32" stroke="${c.pri}" stroke-width="3"/>
+    ${[[10,22],[20,18],[30,15],[40,13],[50,11]].map(([x,h])=>`<line x1="${x}" y1="${32-h}" x2="${x}" y2="${32+h}" stroke="${x===20?c.acc:c.pri}" stroke-width="${x===20?3:2.2}" stroke-linecap="round"/>`).join('')}
+    <path d="M56 22 A12 12 0 0 1 56 42" fill="none" stroke="${c.acc2}" stroke-width="2"/>`,
+  star: (c) => `<circle cx="32" cy="32" r="28" fill="${c.panel}" stroke="${c.pri}" stroke-width="2.5"/>
+    <path d="M32 10 L37 26 L54 26 L40 36 L45 52 L32 42 L19 52 L24 36 L10 26 L27 26 Z" fill="none" stroke="${c.pri}" stroke-width="2.4"/>
+    <circle cx="32" cy="32" r="4" fill="${c.warn}"/>`,
+  fft: (c) => `<line x1="4" y1="58" x2="60" y2="58" stroke="${c.dim}" stroke-width="1.5"/>
+    ${[6,10,14,22,40,52,30,18,12,26,46,20,9,6].map((h,i)=>`<rect x="${5+i*4}" y="${58-h}" width="3" height="${h}" fill="${h>38?c.acc:c.pri}"/>`).join('')}
+    <path d="M4 50 Q20 30 26 18 T44 10 T60 40" fill="none" stroke="${c.acc2}" stroke-width="1.4" opacity=".8"/>`,
+  crosshair: (c) => `<circle cx="32" cy="32" r="24" fill="none" stroke="${c.pri}" stroke-width="2.4"/>
+    <circle cx="32" cy="32" r="6" fill="none" stroke="${c.pri}" stroke-width="2"/>
+    <line x1="32" y1="2" x2="32" y2="20" stroke="${c.pri}" stroke-width="2.4"/><line x1="32" y1="44" x2="32" y2="62" stroke="${c.pri}" stroke-width="2.4"/>
+    <line x1="2" y1="32" x2="20" y2="32" stroke="${c.pri}" stroke-width="2.4"/><line x1="44" y1="32" x2="62" y2="32" stroke="${c.pri}" stroke-width="2.4"/>
+    <circle cx="32" cy="32" r="2" fill="${c.acc}"/>`,
+  bits: (c) => `${Array.from({length:7},(_,i)=>{const x=6+i*8.5;const n=3+((i*5)%6);return Array.from({length:n},(_,j)=>`<text x="${x}" y="${10+j*9}" font-family="var(--mono)" font-size="9" fill="${j===n-1?c.acc:c.pri}" opacity="${(0.25+j/n*.75).toFixed(2)}">${(i*j+i)%2}</text>`).join('')}).join('')}
+    <rect x="4" y="46" width="56" height="14" rx="2" fill="none" stroke="${c.pri}" stroke-width="1.8"/>`,
+  segment: (c) => { const seg=(x,on)=>`<g transform="translate(${x},14)" stroke-width="4" stroke-linecap="round">${[[2,0,14,0],[16,2,16,16],[16,20,16,34],[2,36,14,36],[0,20,0,34],[0,2,0,16],[2,18,14,18]].map((s,i)=>`<line x1="${s[0]}" y1="${s[1]}" x2="${s[2]}" y2="${s[3]}" stroke="${on[i]?c.pri:c.line}"/>`).join('')}</g>`;
+    return `<rect x="1" y="6" width="62" height="52" rx="6" fill="${c.panel}" stroke="${c.dim}" stroke-width="1.5"/>`+seg(10,[0,1,1,1,1,0,1])+seg(38,[0,1,1,0,1,1,1]); },
+  qsl: (c) => `<rect x="3" y="11" width="58" height="42" rx="3" fill="${c.acc2}" stroke="${c.pri}" stroke-width="2.2" transform="rotate(-6 32 32)"/>
+    <text x="32" y="38" text-anchor="middle" font-family="var(--disp)" font-size="17" font-weight="800" fill="${c.bg}" transform="rotate(-6 32 32)">QSL</text>
+    <circle cx="50" cy="20" r="6" fill="none" stroke="${c.warn}" stroke-width="1.8" transform="rotate(-6 32 32)"/>`,
+};
+
+// ---------------------------------------------------------------- 30 concepts
+const C = [
+ { name:"PHOSPHOR P1", fam:"CRT terminal", disp:"VT323", mono:"Share Tech Mono", dw:400, ds:44, mark:"radar", fx:"scan crt",
+   pal:{bg:"#020a04",panel:"#04140a",line:"#0f3a1c",pri:"#33ff66",dim:"#1d8a3c",acc:"#a6ffbf",acc2:"#33ff66",warn:"#e8ff5a",txt:"#9dffb6"},
+   glow:"0 0 6px rgba(51,255,102,.75), 0 0 18px rgba(51,255,102,.35)", tag:"shortwave · medium wave command", idea:"The classic green-screen monitor: chunky VT323 wordmark, curved glass, heavy scanlines, everything one phosphor colour." },
+ { name:"HQ CLASSIC+", fam:"refined current look", disp:"JetBrains Mono", mono:"JetBrains Mono", dw:800, mark:"radar", fx:"scan",
+   pal:{bg:"#03070b",panel:"#071119",line:"#123044",pri:"#39ff8f",dim:"#1f7a4c",acc:"#2de2ff",acc2:"#ff4fd8",warn:"#ffb627",txt:"#b8e6f0"},
+   glow:"0 0 8px rgba(57,255,143,.6)", tag:"dx headquarters // sw · mw", idea:"Today's DX-HQ, tidied: same green/cyan/amber HUD, a real radar mark instead of text, self-hosted JetBrains Mono." },
+ { name:"NIGHT VISION", fam:"NVG optics", disp:"Oxanium", mono:"IBM Plex Mono", dw:800, mark:"crosshair", fx:"scan",
+   pal:{bg:"#071005",panel:"#0d1c09",line:"#22401a",pri:"#9dff2e",dim:"#5c8f2a",acc:"#d8ff9a",acc2:"#64ff9a",warn:"#ffd23f",txt:"#c8f0a8"},
+   glow:"0 0 10px rgba(157,255,46,.55)", tag:"listen in the dark", idea:"Yellow-green image-intensifier tint, crosshair mark, angular Oxanium — feels like scanning the night sky." },
+ { name:"OSCILLOSCOPE", fam:"test bench", disp:"Michroma", mono:"Azeret Mono", dw:400, ds:28, mark:"scope", fx:"grid",
+   pal:{bg:"#030c0a",panel:"#06150f",line:"#0f2c22",pri:"#4dffb8",dim:"#2a8f68",acc:"#d4fff0",acc2:"#4dd2ff",warn:"#ffcf4d",txt:"#a8f0d4"},
+   glow:"0 0 9px rgba(77,255,184,.6)", tag:"see the signal", idea:"Mint trace on a graticule grid; wide Michroma wordmark like an instrument faceplate." },
+ { name:"MATRIX RAIN", fam:"hacker", disp:"Major Mono Display", mono:"Fira Code", dw:400, ds:30, mark:"bits", fx:"scan",
+   pal:{bg:"#000a02",panel:"#021206",line:"#0a3314",pri:"#00ff41",dim:"#008f24",acc:"#b7ffc9",acc2:"#00c932",warn:"#d6ff3a",txt:"#7dff9c"},
+   glow:"0 0 8px rgba(0,255,65,.7)", tag:"decode the ether", idea:"Pure #00ff41 on black, falling-digit mark, quirky Major Mono wordmark." },
+ { name:"PPI RADAR", fam:"military radar", disp:"Orbitron", mono:"Share Tech Mono", dw:900, ds:30, mark:"ppi", fx:"scan grid",
+   pal:{bg:"#030a06",panel:"#06130b",line:"#123322",pri:"#3cff5a",dim:"#1f8a33",acc:"#c4ffcf",acc2:"#3cff5a",warn:"#ffb000",txt:"#a6f5b4"},
+   glow:"0 0 8px rgba(60,255,90,.6)", tag:"contact · bearing · range", idea:"Plan-position-indicator scope with blips, heavy Orbitron — command-centre energy, amber for warnings." },
+ { name:"VFD GLOW", fam:"vacuum-fluorescent display", disp:"Tomorrow", mono:"Red Hat Mono", dw:700, mark:"segment", fx:"",
+   pal:{bg:"#050a0a",panel:"#0a1514",line:"#173230",pri:"#3dffd0",dim:"#1f8a73",acc:"#b6fff0",acc2:"#3dffa0",warn:"#ff9f43",txt:"#a6f2e2"},
+   glow:"0 0 10px rgba(61,255,208,.65), 0 0 24px rgba(61,255,208,.25)", tag:"tuned · locked · logged", idea:"The blue-green glow of a 1980s receiver's frequency display; seven-segment mark." },
+ { name:"8-BIT SHACK", fam:"pixel retro", disp:"Press Start 2P", mono:"VT323", dw:400, ds:24, mark:"pixel", fx:"scan",
+   pal:{bg:"#07100a",panel:"#0d1c12",line:"#1e3d28",pri:"#5cff5c",dim:"#2f8f3a",acc:"#ffe66d",acc2:"#5cc8ff",warn:"#ff6b6b",txt:"#b2f7b2"},
+   glow:"none", tag:"press start to dx", idea:"Playful pixel art: blocky antenna sprite, Press Start 2P wordmark, VT323 body text." },
+ { name:"MODERN MINIMAL", fam:"clean product", disp:"Inter", mono:"JetBrains Mono", dw:800, mark:"wave", fx:"",
+   pal:{bg:"#0b0f0d",panel:"#121815",line:"#212b26",pri:"#2bd67b",dim:"#5f7a6b",acc:"#e7f5ec",acc2:"#4aa8ff",warn:"#f5a524",txt:"#d6e4dc"},
+   glow:"none", tag:"shortwave & AM listening hub", idea:"No scanlines or glow — a calm, modern app look with a single green accent. Easiest to read for hours." },
+ { name:"SWISS GRID", fam:"bold typographic", disp:"Space Grotesk", mono:"IBM Plex Mono", dw:700, ds:38, mark:"badge", fx:"grid", track:"-.02em", rad:"0",
+   pal:{bg:"#0a0d0b",panel:"#101512",line:"#1f2a23",pri:"#00e676",dim:"#5a7564",acc:"#ffffff",acc2:"#00e676",warn:"#ffd600",txt:"#e0ebe4"},
+   glow:"none", tag:"listen. identify. log.", idea:"Hard edges, zero radius, big tight grotesk type, strict grid — confident and graphic." },
+ { name:"BLUEPRINT GREEN", fam:"technical drawing", disp:"Saira", mono:"Martian Mono", dw:700, mark:"mast", fx:"grid",
+   pal:{bg:"#06231a",panel:"#092e22",line:"#1a4a39",pri:"#6fffb0",dim:"#4fa87c",acc:"#e8fff2",acc2:"#ffd27a",warn:"#ff8a5c",txt:"#c6f5dc"},
+   glow:"none", tag:"engineered for the bands", idea:"Drafting-table green with white line-art antenna mast; feels like a schematic." },
+ { name:"QSL CARD", fam:"vintage radio postcard", disp:"Big Shoulders Display", mono:"Courier Prime", dw:800, ds:40, mark:"qsl", fx:"",
+   pal:{bg:"#0c140e",panel:"#132017",line:"#2a3f2f",pri:"#62e38a",dim:"#5d8a68",acc:"#f2e8cf",acc2:"#f2e8cf",warn:"#e2725b",txt:"#e8eedd"},
+   glow:"none", tag:"reception reports since 1923", idea:"Nostalgic QSL-card styling: cream accents, typewriter body, condensed poster wordmark." },
+ { name:"HAM DIAL", fam:"analog receiver", disp:"Rajdhani", mono:"Space Mono", dw:700, ds:40, mark:"dial", fx:"",
+   pal:{bg:"#08100a",panel:"#0f1b12",line:"#22382a",pri:"#7dff7a",dim:"#4c8f4a",acc:"#ffc857",acc2:"#7dff7a",warn:"#ff7a59",txt:"#d2f5cf"},
+   glow:"0 0 6px rgba(125,255,122,.45)", tag:"turn the dial", idea:"Slide-rule dial with an amber needle — warm, analog, like a backlit tabletop receiver." },
+ { name:"FIELD MANUAL", fam:"military stencil", disp:"Stardos Stencil", mono:"Anonymous Pro", dw:700, ds:40, mark:"stencil", fx:"",
+   pal:{bg:"#0f130b",panel:"#171d10",line:"#2f3a22",pri:"#a8d86a",dim:"#6f8a4a",acc:"#e9e4c9",acc2:"#a8d86a",warn:"#ff6b35",txt:"#dfe6c8"},
+   glow:"none", tag:"standard operating procedure", idea:"Olive-drab field radio: stencil lettering, dashed frame mark, utilitarian mono." },
+ { name:"SIGNAL GLITCH", fam:"cyber", disp:"Chakra Petch", mono:"Kode Mono", dw:700, mark:"glitch", fx:"scan",
+   pal:{bg:"#05090a",panel:"#0a1214",line:"#18292c",pri:"#39ff8f",dim:"#1f8a55",acc:"#ff2bd6",acc2:"#00e1ff",warn:"#ffe14d",txt:"#c8f2e0"},
+   glow:"0 0 8px rgba(57,255,143,.6)", tag:"interference is information", idea:"RGB-split glitch mark, magenta and cyan accents over green — energetic and modern-cyber." },
+ { name:"AURORA", fam:"gradient", disp:"Syne", mono:"Fira Code", dw:800, ds:36, mark:"aurora", fx:"",
+   pal:{bg:"#050b0c",panel:"#0a1517",line:"#17302f",pri:"#3dff9a",dim:"#2a8f6a",acc:"#2de2d0",acc2:"#a46bff",warn:"#ffb84d",txt:"#cdeee4"},
+   glow:"0 0 12px rgba(61,255,154,.4)", tag:"ride the ionosphere", idea:"Green-to-teal-to-violet aurora ribbons; expressive Syne wordmark. Green stays dominant." },
+ { name:"DEEP SPACE", fam:"mission control", disp:"Orbitron", mono:"Azeret Mono", dw:700, ds:30, mark:"orbit", fx:"",
+   pal:{bg:"#03060b",panel:"#070d16",line:"#13233a",pri:"#39ff8f",dim:"#2a7a5a",acc:"#6aa0ff",acc2:"#c1d6ff",warn:"#ffb627",txt:"#c2d8ea"},
+   glow:"0 0 8px rgba(57,255,143,.5)", tag:"mission control for the bands", idea:"Navy-black space console with an orbiting-planet mark; green primary, blue secondary." },
+ { name:"WATERFALL", fam:"spectrum display", disp:"Teko", mono:"JetBrains Mono", dw:600, ds:46, mark:"waterfall", fx:"",
+   pal:{bg:"#040908",panel:"#081311",line:"#142a25",pri:"#37f5a0",dim:"#1f8a63",acc:"#e6ff6a",acc2:"#2de2ff",warn:"#ff7a3d",txt:"#bfeedd"},
+   glow:"0 0 6px rgba(55,245,160,.5)", tag:"every signal leaves a trace", idea:"The waterfall heat-ramp as a logo; tall condensed Teko wordmark." },
+ { name:"SKIP", fam:"propagation", disp:"Exo 2", mono:"IBM Plex Mono", dw:800, mark:"bounce", fx:"",
+   pal:{bg:"#040a07",panel:"#08140e",line:"#163022",pri:"#4cff9a",dim:"#2a8f5a",acc:"#9ad7ff",acc2:"#ffd36b",warn:"#ff8a5c",txt:"#c9f2dc"},
+   glow:"0 0 7px rgba(76,255,154,.5)", tag:"bounce · hop · arrive", idea:"A radio wave skipping between ground and ionosphere — explains shortwave in one glance." },
+ { name:"GREYLINE", fam:"day/night globe", disp:"Michroma", mono:"Red Hat Mono", dw:400, ds:26, mark:"greyline", fx:"",
+   pal:{bg:"#05090a",panel:"#0b1416",line:"#1a2d2e",pri:"#3dff8f",dim:"#2c7f5c",acc:"#ffb84d",acc2:"#ffe0a3",warn:"#ff6b6b",txt:"#cfe6df"},
+   glow:"0 0 6px rgba(61,255,143,.45)", tag:"follow the terminator", idea:"Half-lit globe with an amber dusk line — the best DX time, as a logo." },
+ { name:"PROMPT", fam:"command line", disp:"IBM Plex Mono", mono:"IBM Plex Mono", dw:700, ds:34, mark:"prompt", fx:"scan",
+   pal:{bg:"#020602",panel:"#071007",line:"#143014",pri:"#33ff33",dim:"#1f8a1f",acc:"#ccffcc",acc2:"#33ff33",warn:"#ffff55",txt:"#a8f5a8"},
+   glow:"0 0 6px rgba(51,255,51,.6)", tag:"> dx-hq --listen", idea:"A blinking >_ prompt mark and one typeface throughout — honest terminal minimalism." },
+ { name:"P3 DUAL", fam:"green + amber CRT", disp:"VT323", mono:"Share Tech Mono", dw:400, ds:46, mark:"wave", fx:"scan crt",
+   pal:{bg:"#060803",panel:"#0c1106",line:"#26330f",pri:"#39ff14",dim:"#228a0c",acc:"#ffb000",acc2:"#ffd27a",warn:"#ff5f3d",txt:"#c2f5a8"},
+   glow:"0 0 8px rgba(57,255,20,.6)", tag:"two phosphors, one mission", idea:"Green phosphor primary with amber data — like two terminals side by side." },
+ { name:"SONAR", fam:"submarine", disp:"Oxanium", mono:"Nova Mono", dw:800, mark:"sonar", fx:"",
+   pal:{bg:"#001a12",panel:"#022519",line:"#0a3f2c",pri:"#20ffa0",dim:"#14996a",acc:"#a6ffe0",acc2:"#4dd2ff",warn:"#ffcb47",txt:"#b0f5d8"},
+   glow:"0 0 10px rgba(32,255,160,.5)", tag:"ping the world", idea:"Deep teal-green with an animated sonar ping — calm, focused, immersive." },
+ { name:"CIRCUIT", fam:"PCB", disp:"Chakra Petch", mono:"Fira Code", dw:700, mark:"circuit", fx:"",
+   pal:{bg:"#06120c",panel:"#0b2015",line:"#1b4a2e",pri:"#4dff88",dim:"#2f8f55",acc:"#e8a65a",acc2:"#ffd9a0",warn:"#ff6b5a",txt:"#cdf2d9"},
+   glow:"none", tag:"built by hand, tuned by ear", idea:"Solder-mask green with copper traces — maker/kit-radio vibe." },
+ { name:"EMERALD", fam:"premium", disp:"Space Grotesk", mono:"Martian Mono", dw:700, ds:36, mark:"hexgem", fx:"",
+   pal:{bg:"#07100c",panel:"#0d1913",line:"#1d3027",pri:"#10b981",dim:"#4f7d68",acc:"#d1fae5",acc2:"#34d399",warn:"#fbbf24",txt:"#d6efe4"},
+   glow:"none", tag:"precision dx", idea:"Deeper, jewel-tone emerald with a faceted gem mark — polished and premium." },
+ { name:"DOT MATRIX", fam:"LED sign", disp:"DotGothic16", mono:"Silkscreen", dw:400, ds:36, mark:"dots", fx:"",
+   pal:{bg:"#050805",panel:"#0b120b",line:"#1a2b1a",pri:"#66ff66",dim:"#338a33",acc:"#ffef66",acc2:"#66ff66",warn:"#ff6666",txt:"#b8f5b8"},
+   glow:"0 0 6px rgba(102,255,102,.6)", tag:"now hearing", idea:"LED-sign dots: the mark spells D·X in dots, Silkscreen for labels." },
+ { name:"MORSE", fam:"telegraph", disp:"Saira Condensed", mono:"Space Mono", dw:800, ds:42, mark:"morse", fx:"",
+   pal:{bg:"#060a07",panel:"#0c150f",line:"#1c2f22",pri:"#4dff8a",dim:"#2c8a52",acc:"#f0f0e0",acc2:"#4dff8a",warn:"#ffb347",txt:"#d4f2de"},
+   glow:"none", tag:"-.. -..- / .... --.-", idea:"The mark is “DX” in Morse dashes and dots — a nod to radio heritage, very simple." },
+ { name:"YAGI", fam:"antenna", disp:"Audiowide", mono:"JetBrains Mono", dw:400, ds:32, mark:"yagi", fx:"",
+   pal:{bg:"#03080a",panel:"#071215",line:"#123036",pri:"#39ff8f",dim:"#1f7a55",acc:"#2de2ff",acc2:"#a6f6ff",warn:"#ffb627",txt:"#c0eaf0"},
+   glow:"0 0 8px rgba(57,255,143,.55)", tag:"point · listen · log", idea:"A directional Yagi antenna mark with a wave front; rounded Audiowide wordmark." },
+ { name:"SIGINT", fam:"cold-war listening post", disp:"Black Ops One", mono:"Courier Prime", dw:400, ds:36, mark:"star", fx:"scan",
+   pal:{bg:"#070a07",panel:"#0e140e",line:"#223022",pri:"#5aff7a",dim:"#368a46",acc:"#e8e2c8",acc2:"#5aff7a",warn:"#ff3b3b",txt:"#d2e8d0"},
+   glow:"0 0 6px rgba(90,255,122,.45)", tag:"listening station // classified", idea:"Numbers-station mystique: bold stencil wordmark, typewriter text, red for alerts." },
+ { name:"SPECTRUM", fam:"analyzer", disp:"Tomorrow", mono:"Azeret Mono", dw:700, mark:"fft", fx:"grid",
+   pal:{bg:"#030807",panel:"#07120f",line:"#122a24",pri:"#2bff88",dim:"#1d8a55",acc:"#d4ff3a",acc2:"#2de2ff",warn:"#ff8a3d",txt:"#bff0d8"},
+   glow:"0 0 8px rgba(43,255,136,.55)", tag:"from noise to station", idea:"FFT bars with a peak-hold curve; neon green with lime peaks on a grid." },
+];
+
+// ---------------------------------------------------------------- render
+const grid = document.getElementById('grid');
+const lum = h => { const n = parseInt(h.slice(1), 16); return (0.299*(n>>16) + 0.587*((n>>8)&255) + 0.114*(n&255)) / 255; };
+const wf = (p, seed) => { let s = ''; let r = seed;
+  const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 48; x++) {
+    const d = Math.min(Math.abs(x - 14 - y * .3), Math.abs(x - 33 + y * .2) * 1.4);
+    const v = Math.max(0, 1 - d / 3) * .9 + rnd() * .28;
+    const col = v > .75 ? p.acc : p.pri;
+    s += `<i style="background:${col};opacity:${Math.min(1, v * .95 + .04).toFixed(2)}"></i>`;
+  } return s; };
+C.forEach((c, i) => {
+  const n = i + 1, p = { ...c.pal, id: n };
+  const el = document.createElement('section');
+  el.className = 'card';
+  el.style.cssText = Object.entries(c.pal).map(([k, v]) => `--${k}:${v}`).join(';') +
+    `;--disp:"${c.disp}";--mono:"${c.mono}",monospace;--glow:${c.glow};--dw:${c.dw};--rad:${c.rad ?? '3px'};--track:${c.track ?? '.02em'}`;
+  const bars = [4, 3, 4, 3, 4].map((v, k) => `<div><i style="height:${v * 11}px"></i>${'SINPO'[k]}</div>`).join('');
+  el.innerHTML = `
+    <div class="hud ${c.fx}">
+      <div class="top">
+        <svg class="mark" viewBox="0 0 64 64">${M[c.mark](p)}</svg>
+        <div><div class="word" style="font-size:${c.ds || 34}px">DX-HQ</div><div class="tagl">${c.tag}</div></div>
+      </div>
+      <div class="tabs"><b class="on">RECEIVE</b><b>LOG</b><b>MAP</b><b>SKYWATCH</b><b>MISSIONS</b></div>
+      <div class="body">
+        <div class="panel"><h4>WATERFALL · 49 m</h4><div class="wf">${wf(p, n * 7)}</div>
+          <div class="row2"><span class="btn solid">⌖ IDENTIFY</span><span class="btn">● REC</span><span class="btn warn">✎ LOG IT</span></div></div>
+        <div class="panel"><h4>TUNED</h4><div class="freq">5 950 <small>kHz</small></div>
+          <div class="stl">Radio Taiwan Intl <span>· 78%</span><br>via WRMI Okeechobee <span>· 1 820 km</span></div>
+          <div class="sinpo" style="height:46px;margin-top:6px">${bars.replace(/\*11/g,'')}</div></div>
+      </div>
+      <div class="tick"><b>SFI</b> 165 · <b>Kp</b> 3 · <b>X-RAY</b> <em>M1.4</em> · <b>MUF</b> 18.2 MHz · OPEN NOW: 49 m 41 m 31 m · GREYLINE 22:41 UTC</div>
+    </div>
+    <div class="meta">
+      <div class="row"><span class="num">#${String(n).padStart(2, '0')}</span><span class="name">${c.name}</span><span class="fam">${c.fam}</span></div>
+      <div class="fonts">Display: ${c.disp} · Text/data: ${c.mono}</div>
+      <div class="idea">${c.idea}</div>
+      <div class="sw">${Object.entries(c.pal).map(([k, v]) => `<span class="${lum(v) < .45 ? 'dk' : ''}" style="background:${v}">${k}<br>${v}</span>`).join('')}</div>
+      <div class="tg">
+        <button class="tog" data-k="logo" data-n="${n}">LOGO</button>
+        <button class="tog" data-k="palette" data-n="${n}">PALETTE</button>
+        <button class="tog" data-k="fonts" data-n="${n}">FONTS</button>
+        <button class="tog" data-k="extra" data-n="${n}">★ EXTRA THEME</button>
+      </div>
+    </div>`;
+  // the SINPO bars want real heights
+  el.querySelectorAll('.sinpo i').forEach((b, k) => b.style.height = [34, 26, 34, 22, 30][k] + 'px');
+  grid.appendChild(el);
+});
+
+const sel = { logo: null, palette: null, fonts: null, extra: new Set() };
+const txt = document.getElementById('picktxt');
+function sync() {
+  document.querySelectorAll('.tog').forEach(b => {
+    const k = b.dataset.k, n = +b.dataset.n;
+    b.classList.toggle('on', k === 'extra' ? sel.extra.has(n) : sel[k] === n);
+  });
+  const parts = [];
+  if (sel.logo) parts.push(`logo #${sel.logo}`);
+  if (sel.palette) parts.push(`palette #${sel.palette}`);
+  if (sel.fonts) parts.push(`fonts #${sel.fonts}`);
+  if (sel.extra.size) parts.push(`extra themes #${[...sel.extra].sort((a, b) => a - b).join(', #')}`);
+  txt.value = parts.length ? 'DX-HQ branding: ' + parts.join('; ') : 'Tick LOGO / PALETTE / FONTS on the cards…';
+}
+grid.addEventListener('click', e => {
+  const b = e.target.closest('.tog'); if (!b) return;
+  const k = b.dataset.k, n = +b.dataset.n;
+  if (k === 'extra') sel.extra.has(n) ? sel.extra.delete(n) : sel.extra.add(n);
+  else sel[k] = sel[k] === n ? null : n;
+  sync();
+});
+document.getElementById('copy').onclick = () => { txt.select(); navigator.clipboard?.writeText(txt.value); };
+</script>
+</body>
+</html>
