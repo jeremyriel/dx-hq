@@ -65,9 +65,16 @@ export function init() {
   $('#idbtn').onclick = identify;
   $('#langbtn').onclick = detectLanguage;
   $('#g-speech').onclick = () => guide({ speech: !$('#g-speech').classList.contains('on') });
+  $('#g-music').onclick = () => guide({ music: !$('#g-music').classList.contains('on') });
+  $('#g-time').onclick = () => guide({ time: !$('#g-time').classList.contains('on') });
+  $('#g-new').onclick = () => guide({ try_new: true });
   $('#g-better').onclick = () => guide({ feedback: 'better' });
   $('#g-worse').onclick = () => guide({ feedback: 'worse' });
   $('#g-hold').onclick = () => guide({ hold: !$('#g-hold').classList.contains('on') });
+  $('#g-faint').onclick = () => guide({ faint: !$('#g-faint').classList.contains('on') });
+  $('#g-stab').onclick = () => guide({ stabilize: true });
+  $('#g-capture').onclick = () => guide({ capture_voice: true });
+  $$('#g-timebar [data-tmode]').forEach(b => { b.onclick = () => guide({ time_mode: b.dataset.tmode }); });
   $('#recbtn').onclick = toggleRec;
   setInterval(() => { if ($('#t-receive').classList.contains('active')) refreshPending(); }, 10000);
   $('#quicklog').onclick = () => captureAndLog(topCandidate);
@@ -207,7 +214,7 @@ function updateRack(rack, suggest) {
     const led = d.querySelector('.led');
     led.style.background = a > 0.02 ? `rgba(57,255,143,${0.25 + a * 0.75})` : enabled ? tc('#0f3a22') : tc('#0c1a14');
     led.style.boxShadow = a > 0.05 ? `0 0 ${4 + a * 10}px rgba(57,255,143,${a})` : 'none';
-    d.querySelector('.meter i').style.width = (a * 100).toFixed(0) + '%';
+    d.querySelector('.meter i').style.transform = `scaleX(${a.toFixed(2)})`;
     d.querySelector('.mtext').textContent = b.text;
     d.querySelectorAll('input[data-p]').forEach(inp => {
       if (document.activeElement === inp) return;
@@ -266,10 +273,26 @@ function renderSmart(s) {
 // ---------------------------------------------------------------- YOU GUIDE: speech hint + BETTER / WORSE
 function renderGuide(g) {
   if (!g) return;
+  const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   const b = $('#g-speech');
-  b.classList.toggle('on', g.speech);
-  const left = g.speech_left_s || 0;
-  b.textContent = g.speech ? `🗣 SPEECH (you) ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '🗣 I HEAR SPEECH';
+  b.classList.toggle('on', !!g.speech);
+  b.textContent = g.speech ? `🗣 SPEECH (you) ${mmss(g.speech_left_s || 0)}` : '🗣 I HEAR SPEECH';
+  const mb = $('#g-music');
+  mb.classList.toggle('on', !!g.music);
+  mb.textContent = g.music ? `♪ MUSIC (you) ${mmss(g.music_left_s || 0)}` : '♪ I HEAR MUSIC';
+  const tb = $('#g-time');
+  tb.classList.toggle('on', !!g.time);
+  tb.textContent = g.time ? `⏱ TIME STATION (${g.time_auto ? 'auto' : 'you'})` + (g.voice_window ? ' · VOICE' : '') : '⏱ TIME STATION';
+  const fb = $('#g-faint');
+  fb.classList.toggle('on', !!g.faint);
+  fb.textContent = g.faint ? `👂 FAINT (you) ${mmss(g.faint_left_s || 0)}` : '👂 FAINT SIGNAL';
+  const sb = $('#g-stab'), st = g.stabilize;
+  sb.classList.toggle('on', !!(st && st.running));
+  sb.textContent = st && st.running ? `⚓ STABILIZING ${st.step}/${st.steps}` : '⚓ STABILIZE';
+  const cb = $('#g-capture');
+  cb.classList.toggle('on', !!g.capture_pending);
+  cb.textContent = g.capture_pending ? (g.voice_window ? '🎙 RECORDING…' : '🎙 WAITING FOR VOICE') : '🎙 CAPTURE VOICE';
+  renderTimebar(g);
   const lc = g.last_change;
   const parts = [];
   if (lc && lc.ago_s < 600) {
@@ -286,6 +309,28 @@ function renderGuide(g) {
   if (g.reference_age_s != null) parts.push(`<span class="dim">reference sound ${g.reference_age_s < 60 ? g.reference_age_s + ' s' : Math.round(g.reference_age_s / 60) + ' min'} old</span>`);
   $('#g-status').innerHTML = parts.join(' · ');
 }
+function renderTimebar(g) {
+  const bar = $('#g-timebar');
+  bar.hidden = !g.time;
+  if (!g.time) return;
+  $$('#g-timebar [data-tmode]').forEach(b => b.classList.toggle('on', b.dataset.tmode === g.time_mode));
+  const L = g.timelock || {};
+  const conf = L.conf ? Object.entries(L.conf).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(' · ') : '';
+  const seg = L.segment || {};
+  const segTxt = { tone: `TONE ${seg.tone} Hz`, ticks: 'TICKS', voice: 'VOICE', id: 'STATION ID', fsk: 'TIME CODE',
+    minute_mark: 'MINUTE MARK', hour_mark: 'HOUR MARK' }[seg.kind] || '';
+  const d = g.drift || {};
+  $('#g-tlock').innerHTML = !L.station ? `<b class="nolock">NO LOCK</b> <span class="dim">${fmt.esc(L.why || 'listening for the seconds ticks…')}</span>`
+    : `<b class="${L.locked ? 'lock' : 'nolock'}">${L.locked ? 'LOCKED' : 'SEARCHING'}</b> ${fmt.esc(L.name || '')}`
+      + ` <span class="dim">${fmt.esc(conf)} · ticks ${L.tick_z ?? '--'}σ · arrival ${L.phase_ms ?? '--'} ms`
+      + (L.clock_s ? ` · PC clock ${L.clock_s > 0 ? '+' : ''}${L.clock_s} s` : '') + '</span>'
+      + (segTxt ? ` · <b class="c">${segTxt}</b>` : '')
+      + (d.tone_offset_hz != null ? ` <span class="dim">· tone ${d.tone_offset_hz >= 0 ? '+' : ''}${d.tone_offset_hz} Hz</span>` : '');
+  const c = g.last_capture;
+  $('#g-tcap').innerHTML = c ? `last capture ${fmt.esc(c.utc)} UTC ${fmt.esc(c.station || '')}: `
+    + (c.text ? `“${fmt.esc(c.text.slice(0, 90))}”` + (c.matched ? ` <b class="g">✓ ${fmt.esc(c.matched)}</b>` : '') : `<span class="dim">${fmt.esc(c.status)}</span>`)
+    : (g.capture_ids ? 'station IDs are recorded and transcribed automatically' : '');
+}
 async function guide(body) {
   try {
     const r = await post('/smart/guide', body);
@@ -294,6 +339,13 @@ async function guide(body) {
     else if ('hold' in body) toast(r.hold ? 'HOLD: the rack stays exactly as it is' : 'Resumed: experiments and AUTO back on', 'ok');
     else if (body.feedback === 'better') toast(r.credited ? `Right direction. Kept as reference` + (r.pushing_text ? `, pushing further: ${r.pushing_text}` : ', refining around it') : 'Current sound saved as your reference', 'ok');
     else if ('speech' in body) toast(r.speech ? 'Speech focus ON for 5 min: voice band, NR protects speech, hunt experiments start now' : 'Speech hint cleared', 'ok');
+    else if ('music' in body) toast(r.music ? 'Music focus ON for 5 min: full band, gentle NR, no voice-only processing, music recipes start now' : 'Music hint cleared', 'ok');
+    else if ('time' in body) toast(r.time ? 'TIME STATION: tones protected, gentle NR, tick / tone hunting, band opens for the voice each minute (until you retune)' : 'Time-station mode off for this frequency', 'ok');
+    else if (body.try_new) toast(r.tried ? `Trying: ${r.tried} · ▲ BETTER keeps it, ▼ WORSE undoes it` : 'Nothing new to try', 'ok');
+    else if ('faint' in body) toast(r.faint ? 'FAINT SIGNAL: listening longer, finding the bands that carry it, keeping those and cutting the noise elsewhere (10 min)' : 'Faint-signal hint cleared', 'ok');
+    else if (body.stabilize) toast(r.stabilize ? `STABILIZE: nothing undone or blamed; re-tuning for ${({ time: 'TONES + TICKS', music: 'MUSIC', faint: 'THE FAINT SIGNAL' })[r.stabilize] || 'VOICE'} now` : (r.message || 'Could not stabilize'), r.stabilize ? 'ok' : 'err');
+    else if (body.capture_voice) toast({ now: 'Recording the announcement now running → Recordings + transcript', next: 'Will record the next announcement → Recordings + transcript', saved: 'Last 15 s saved to Recordings; transcribing', 'no audio yet': 'No audio yet to capture' }[r.capture] || 'Capture unavailable', r.capture && r.capture !== 'unavailable' ? 'ok' : 'err');
+    else if ('time_mode' in body) toast({ strict: 'TIME FILTER STRICT: only the tones and ticks', emphasis: 'TIME FILTER EMPHASIS: tones and ticks lifted, the rest 20 dB down', focus: 'TIME FILTER off: gentle time focus only' }[r.time_mode], 'ok');
     renderGuide(r);
   } catch (e) { toast('Guide failed: ' + e.message, 'err'); }
 }
@@ -306,9 +358,10 @@ function renderSmartEar(m, x, heard) {
   $('#se-heard').textContent = fmt.n(heard.sqi, 0);
   const d = (heard.sqi ?? 0) - (x.sqi ?? 0);
   $('#se-heard').className = d > 3 ? 'g' : d < -3 ? 'r' : 'c';
-  $('#se-vad').style.width = Math.round((m.vad ?? 0) * 100) + '%';
+  $('#se-vad').style.transform = `scaleX(${(m.vad ?? 0).toFixed(2)})`;
   $('#se-vad').parentElement.title = m.vad == null ? 'speech detector unavailable' : `speech probability ${Math.round(m.vad * 100)}%`
-    + (se.guide?.speech ? ' · YOU flagged speech: the rack treats it as speech even when the detector cannot hear it' : '');
+    + (se.guide?.speech ? ' · YOU flagged speech: the rack treats it as speech even when the detector cannot hear it' : '')
+    + (se.guide?.music ? ' · YOU flagged music: the rack treats it as music (the speech bar stays low on music, which is normal)' : '');
   $('#se-vad').parentElement.classList.toggle('you', !!se.guide?.speech);
   $('#se-fade').textContent = x.fade_period_s ? `~${Math.round(x.fade_period_s)} s cycles` : '--';
   $('#se-risk').classList.toggle('on', (x.fade_risk || 0) > 0.6);
@@ -325,7 +378,13 @@ function renderSmartEar(m, x, heard) {
   $('#se-hunt').innerHTML = !se.hunt ? '<span class="dim">SIGNAL HUNT off</span>'
     : `HUNT <b class="${hcol}">${fmt.esc((hs.status || 'idle').toUpperCase())}</b> <span class="dim">· ${fmt.esc(hs.why || '')}</span>`
       + (tg ? `<br><span class="dim">expecting:</span> ${tg}` : '')
-      + (hs.status === 'hunting' || hs.status === 'found' ? `<br><span class="dim">run ${hs.runs ?? 0} · next test in ${hs.next_in ?? '--'} s</span>` : '')
+      + (['hunting', 'found', 'guided'].includes(hs.status) ? `<br><span class="dim">run ${hs.runs ?? 0} · next test in ${hs.next_in ?? '--'} s</span>` : '')
+      + (hs.current ? `<br><span class="dim">on the rack:</span> <b>${fmt.esc(hs.current)}</b>` : '')
+      + (se.hunt_explore && hs.explore_in != null ? ` <span class="dim">· ${hs.keeping ? `kept (your BETTER), exploring again in ${hs.explore_in} s` : `next EXPLORE in ${hs.explore_in} s`}</span>` : '')
+      + (hs.reacquire && hs.reacquire.anchor ? `<br><span class="dim">anchor:</span> ${fmt.esc(hs.reacquire.anchor)} <span class="dim">(quality ${hs.reacquire.q ?? '--'} vs ${hs.reacquire.anchor_q ?? '--'})${hs.reacquire.note ? ' · ' + fmt.esc(hs.reacquire.note) : ''}</span>` : '')
+      + (se.guide?.faint && se.guide.faint_bands ? `<br><span class="dim">faint signal energy in</span> <b class="c">${(se.guide.faint_bands.active || []).length ? se.guide.faint_bands.lo + '–' + se.guide.faint_bands.hi + ' Hz' : 'nothing found yet, still listening'}</b>` : '')
+      + (se.guide?.drift?.hint ? `<br><span class="a">${fmt.esc(se.guide.drift.hint)}</span>` : '')
+      + (hs.ai && hs.ai.bonus != null ? `<br><span class="dim">AI EAR judged '${fmt.esc(hs.ai.recipe)}': ${hs.ai.bonus >= 0 ? '+' : ''}${hs.ai.bonus}${hs.ai.text ? ` “${fmt.esc(hs.ai.text.slice(0, 60))}”` : ''}</span>` : '')
       + (hs.try_knob ? `<br><span class="a">try meanwhile:</span> ${fmt.esc(hs.try_knob)}` : '');
   const e = se.ear;
   $('#se-ear').innerHTML = !se.ai_ear ? '' : e
@@ -907,7 +966,9 @@ export async function refreshPending() {
 export async function captureAndLog(c) {
   let cap = null;
   const tuned = radio?.freq_khz || 0;
-  if (c && tuned && Math.abs((c.freq_khz || 0) - tuned) > freqTol(tuned)) c = null;   // never carry another frequency's station
+  // never carry another frequency's station. The SELECTED one is kept as long as it is still shown: changing
+  // frequency clears it (dropStaleCandidates), but fine-tuning a kHz or two while recording does not.
+  if (c && c !== topCandidate && tuned && Math.abs((c.freq_khz || 0) - tuned) > freqTol(tuned)) c = null;
   if (candsFreq != null && tuned && Math.abs(tuned - candsFreq) > freqTol(candsFreq)) { lastCands = []; candsFreq = null; }
   const recs = await refreshPending();
   try {

@@ -49,7 +49,8 @@ DEFAULTS: dict[str, Any] = {
     "radio": rt.apply_template("custom"),
     "antenna": {"type": "", "description": "", "length_m": 0.0, "notes": ""},
     # SMART EAR: closed-loop tuning, lookahead, learned presets, optional Whisper intelligibility check
-    "smart": {"self_tune": True, "lookahead": True, "learn": True, "ai_ear": False, "hunt": True, "hunt_apply": True},
+    "smart": {"self_tune": True, "lookahead": True, "learn": True, "ai_ear": False, "hunt": True, "hunt_apply": True,
+              "hunt_explore": True, "time_mode": "strict", "time_capture_ids": True, "drift": True, "reacquire": True},
     "setup": {"done": False, "version": 1, "ai_tier": ""},
     "demo": False,   # True only in the synthetic demo data folder: no network refreshes, DEMO badge
 }

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import queue
+import sys
 import threading
 import time
 from collections import deque
@@ -57,6 +58,8 @@ class AudioEngine:
         self.out_hist: deque = deque(maxlen=500)          # 10 s of processed output
         self.dsp_load = 0.0              # EMA of processing time / real-time budget per block
         self.dsp_load_peak = 0.0
+        self.dsp_cpu = 0.0               # same, counting only CPU time the audio thread itself used (rest = waiting)
+        self.stage_ms: dict[str, float] = {}
         self.dsp_backlog = 0
         self._neural_ms = 0.0
         import sys
@@ -70,6 +73,9 @@ class AudioEngine:
         sm = config.data.get("smart", {})
         self.hunter.enabled = bool(sm.get("hunt", True))
         self.hunter.apply = bool(sm.get("hunt_apply", True))
+        self.hunter.explore = bool(sm.get("hunt_explore", True))
+        self.hunter.reacquire = bool(sm.get("reacquire", True))
+        self.hunter.drift.enabled = bool(sm.get("drift", True))
         self.tuner.enabled = bool(sm.get("self_tune", True))
         self.chain.lookahead_on = bool(sm.get("lookahead", True))
         self.ear.enabled = bool(sm.get("ai_ear", False))
@@ -77,6 +83,8 @@ class AudioEngine:
         self.smart = SmartRack(self.chain)
         from .guide import Guide
         self.guide = Guide(self)            # operator hints (I HEAR SPEECH) and BETTER / WORSE feedback
+        from .voicecap import VoiceCapture
+        self.voicecap = VoiceCapture(self)  # station-ID / announcement capture → Recordings + transcript
         self._guide_t = 0.0
         self.recorder = Recorder(self.sr)
         from .tape import SignalTape
@@ -211,7 +219,20 @@ class AudioEngine:
                 nxt = time.perf_counter()
 
     # ------------------------------------------------------------------ worker
+    @staticmethod
+    def _raise_thread_priority() -> None:
+        """The audio thread runs above normal priority: on a busy PC (browser, chat apps, games) the OS then
+        schedules it first, so a block never waits behind other programs."""
+        try:
+            if sys.platform == "win32":
+                import ctypes
+                k = ctypes.windll.kernel32
+                k.SetThreadPriority(k.GetCurrentThread(), 2)      # THREAD_PRIORITY_HIGHEST (not time-critical)
+        except Exception:  # noqa: BLE001
+            pass
+
     def _work(self) -> None:
+        self._raise_thread_priority()
         last_pub = 0.0
         stream_acc: list[np.ndarray] = []
         while self.running:
@@ -219,73 +240,133 @@ class AudioEngine:
                 x = self.in_q.get(timeout=0.5)
             except queue.Empty:
                 continue
-            t_blk = time.perf_counter()
-            # speech detector listens to the previous block after buzz / click / out-of-band cleaning (20 ms lag)
-            pre = self.chain.pre_nr
-            p = self.vad.feed(pre if pre is not None and len(pre) == len(x) else x) if self.vad.ok else None
-            self._vad_watchdog(p, x)
-            self.chain.vad_prob = self.guide.vad_for_chain(p)
-            self.chain.program_prob = self.guide.program_for_chain(self._program_prob(p))
-            self.analyzer.vad_prob = self.out_analyzer.vad_prob = p
-            self.out_analyzer.ref = self.analyzer.metrics
-            out, raw, proc = self.chain.process(x)
-            self.analyzer.push_out(out)
-            self.out_analyzer.feed(out)
-            self.out_hist.append(out.astype(np.float32))     # last 10 s of what you hear (language ID on demand)
-            self.tuner.push(x, p)
-            self.ear.push(out, raw, p)
-            self.hunter.push(x, p)
-            out32 = (out * self.monitor_volume).astype(np.float32)
-            if self.out_stream is not None:
-                with self.out_lock:
-                    self.out_buf.append(out32)
-            if self.recorder.active:
-                self.recorder.write(raw if self.recorder.source == "raw" else proc)
-            if self.calibrating is not None:
-                self.calibrating["blocks"].append(float(np.sqrt(np.mean(raw**2)) + 1e-9))
-            self.levels["in_db"] = float(20 * np.log10(np.max(np.abs(raw)) + 1e-9))
-            self.levels["out_db"] = float(20 * np.log10(np.max(np.abs(out)) + 1e-9))
+            try:
+                last_pub, stream_acc = self._work_block(x, last_pub, stream_acc)
+            except Exception as e:  # noqa: BLE001 - one bad block must never kill the audio thread
+                self._block_error(e)
 
-            if self.stream_clients > 0:
-                stream_acc.append(out32)
-                if len(stream_acc) >= 5:          # ~100 ms packets
-                    blk = np.concatenate(stream_acc)
-                    stream_acc = []
-                    # stateful anti-alias + decimate 48k -> 16k (no packet-edge clicks)
-                    f, self.dec_zi = signal.sosfilt(self.dec_sos, blk, zi=self.dec_zi)
-                    y = f[::3]
-                    self.publish("audio", (np.clip(y, -1, 1) * 32767).astype("<i2").tobytes())
+    def _sample_clock(self, n: int) -> float:
+        """Epoch time of this block's first sample: counted in samples (steady, no scheduler jitter), pulled gently
+        toward the wall clock, re-anchored if it is off by > 250 ms (stream restart, dropped audio). The TIME FILTER
+        and the time-station lock both use it, so their timing agrees to the sample."""
+        now = time.time()
+        start = now - n / self.sr
+        clk = getattr(self, "_clk", None)
+        if clk is None or abs(start - clk) > 0.25:
+            clk = start
+        else:
+            clk += 0.002 * (start - clk)
+        self._clk = clk + n / self.sr
+        return clk
 
-            m = self.analyzer.feed(raw, self.chain.input.clip_frac)
-            if m is not None:
-                self.smart.update(m)
-                for fn in self.listeners:
-                    try:
-                        fn(m)
-                    except Exception:  # noqa: BLE001
-                        pass
-                now = time.monotonic()
-                if now - last_pub > 0.095:
-                    last_pub = now
-                    snap = self.snapshot(m)
-                    self.tape.push(snap)          # rolling 60 s history for log captures
-                    self.publish("meters", snap)
-            now_g = time.monotonic()
-            if now_g - self._guide_t > 1.0:
-                self._guide_t = now_g
+    def _block_error(self, e: Exception) -> None:
+        """Drop the block, keep the audio running; report each distinct error once (console + event log)."""
+        msg = f"{type(e).__name__}: {e}"
+        self.dsp_errors = getattr(self, "dsp_errors", 0) + 1
+        seen = self.__dict__.setdefault("_dsp_err_seen", set())
+        if msg not in seen and len(seen) < 20:
+            seen.add(msg)
+            import traceback
+            print(f"[DX-HQ] audio block dropped (audio keeps running): {msg}", flush=True)
+            traceback.print_exc()
+            try:
+                self.smart.event(f"AUDIO: one block dropped after an error ({msg[:120]}); audio kept running")
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _work_block(self, x: np.ndarray, last_pub: float, stream_acc: list) -> tuple[float, list]:
+        t_blk = time.perf_counter()
+        c_blk = time.thread_time()
+        st = self._stage
+        # speech detector listens to the previous block after buzz / click / out-of-band cleaning (20 ms lag)
+        pre = self.chain.pre_nr
+        p = self.vad.feed(pre if pre is not None and len(pre) == len(x) else x) if self.vad.ok else None
+        self._vad_watchdog(p, x)
+        self.chain.vad_prob = self.guide.vad_for_chain(p)
+        self.chain.program_prob = self.guide.program_for_chain(self._program_prob(p))
+        st("vad", t_blk)
+        self.analyzer.vad_prob = self.out_analyzer.vad_prob = p
+        self.out_analyzer.ref = self.analyzer.metrics
+        t_blk0 = self._sample_clock(len(x))
+        self.chain.t_next = t_blk0
+        t = time.perf_counter()
+        out, raw, proc = self.chain.process(x)
+        t = st("chain", t)
+        self.analyzer.push_out(out)
+        self.out_analyzer.feed(out)
+        t = st("out_analyzer", t)
+        self.out_hist.append(out.astype(np.float32))     # last 10 s of what you hear (language ID on demand)
+        self.tuner.push(x, p)
+        t = st("tuner", t)
+        self.ear.push(out, raw, p)
+        t = st("ear", t)
+        self.hunter.push(x, p, t_end=t_blk0 + len(x) / self.sr, out=out)
+        t = st("hunter_push", t)
+        out32 = (out * self.monitor_volume).astype(np.float32)
+        if self.out_stream is not None:
+            with self.out_lock:
+                self.out_buf.append(out32)
+        if self.recorder.active:
+            self.recorder.write(raw if self.recorder.source == "raw" else proc)
+        if self.calibrating is not None:
+            self.calibrating["blocks"].append(float(np.sqrt(np.mean(raw**2)) + 1e-9))
+        self.levels["in_db"] = float(20 * np.log10(np.max(np.abs(raw)) + 1e-9))
+        self.levels["out_db"] = float(20 * np.log10(np.max(np.abs(out)) + 1e-9))
+
+        if self.stream_clients > 0:
+            stream_acc.append(out32)
+            if len(stream_acc) >= 5:          # ~100 ms packets
+                blk = np.concatenate(stream_acc)
+                stream_acc = []
+                # stateful anti-alias + decimate 48k -> 16k (no packet-edge clicks)
+                f, self.dec_zi = signal.sosfilt(self.dec_sos, blk, zi=self.dec_zi)
+                y = f[::3]
+                self.publish("audio", (np.clip(y, -1, 1) * 32767).astype("<i2").tobytes())
+
+        t = st("out_stream_rec", t)
+        m = self.analyzer.feed(raw, self.chain.input.clip_frac)
+        t = st("analyzer", t)
+        if m is not None:
+            self.smart.update(m)
+            for fn in self.listeners:
                 try:
-                    self.guide.tick((self.hunter.radio_fn() or {}).get("freq_khz"))
+                    fn(m)
                 except Exception:  # noqa: BLE001
                     pass
-            self._account_load(time.perf_counter() - t_blk, len(x))
+            now = time.monotonic()
+            if now - last_pub > 0.095:
+                last_pub = now
+                snap = self.snapshot(m)
+                self.tape.push(snap)          # rolling 60 s history for log captures
+                self.publish("meters", snap)
+        t = st("smart_meters", t)
+        now_g = time.monotonic()
+        if now_g - self._guide_t > 1.0:
+            self._guide_t = now_g
+            try:
+                self.guide.tick((self.hunter.radio_fn() or {}).get("freq_khz"))
+            except Exception:  # noqa: BLE001
+                pass
+        st("guide", t)
+        self._account_load(time.perf_counter() - t_blk, len(x), time.thread_time() - c_blk)
+        return last_pub, stream_acc
 
     # ------------------------------------------------------------------ real-time load guard
-    def _account_load(self, dt: float, n: int) -> None:
+    def _stage(self, name: str, t0: float) -> float:
+        """Per-stage wall time of the audio block (ms, EMA) for /api/smart performance.stages_ms."""
+        t = time.perf_counter()
+        d = self.stage_ms
+        d[name] = 0.98 * d.get(name, (t - t0) * 1000) + 0.02 * (t - t0) * 1000
+        return t
+
+    def _account_load(self, dt: float, n: int, cpu: float | None = None) -> None:
         """Fraction of each audio block's real-time budget spent processing it (1.0 = audio glitches).
         Background jobs (SELF-TUNE, hunt experiments, AI EAR, watchdog) check `busy` and skip their turn, and an
         AI denoiser that the CPU can't afford is switched off automatically."""
         load = dt / (n / self.sr)
         self.dsp_load = 0.98 * self.dsp_load + 0.02 * load
+        if cpu is not None:     # CPU time this thread really used (coarse clock, but the EMA averages it out)
+            self.dsp_cpu = 0.98 * self.dsp_cpu + 0.02 * cpu / (n / self.sr)
         self.dsp_load_peak = max(load, self.dsp_load_peak * 0.999)
         if self.in_q.qsize() > 5:
             self.dsp_backlog += 1
@@ -301,7 +382,10 @@ class AudioEngine:
 
     @property
     def busy(self) -> bool:
-        return self.dsp_load > 0.6 or self.in_q.qsize() > 3
+        """Audio is actually falling behind: blocks queue up, or processing really eats most of each block.
+        Wall-clock load alone is not used at 60% any more: on a busy PC the OS (and other threads holding the GIL)
+        stretch the measured time while the audio still keeps up, and background work then never got a turn."""
+        return self.in_q.qsize() > 3 or self.dsp_load > 0.85 or self.dsp_cpu > 0.6
 
     def _vad_watchdog(self, p: float | None, x: np.ndarray) -> None:
         """Every ~10 s: if the live speech detector has read ~0 for 30 s while program audio is present, check the
@@ -350,12 +434,19 @@ class AudioEngine:
         return {"guide": self.guide.state(),
                 "performance": {"dsp_load_pct": round(self.dsp_load * 100, 1), "dsp_peak_pct": round(self.dsp_load_peak * 100),
                                 "backlog_events": self.dsp_backlog, "busy": self.busy,
-                                "neural_ms": round(self._neural_ms, 1), "neural_too_slow": getattr(self.chain.neural, "too_slow", False)},
+                                "neural_ms": round(self._neural_ms, 1), "neural_too_slow": getattr(self.chain.neural, "too_slow", False),
+                                "blocks_ms": {k: round(v, 2) for k, v in sorted(self.chain.block_ms.items(), key=lambda kv: -kv[1])},
+                                "stages_ms": {k: round(v, 2) for k, v in sorted(self.stage_ms.items(), key=lambda kv: -kv[1])},
+                                "dsp_cpu_pct": round(self.dsp_cpu * 100, 1),
+                                "dsp_errors": getattr(self, "dsp_errors", 0)},
                 "vad_diag": {"ok": v.ok, "error": v.error, "windows": v.windows, "in_db": round(v.in_db, 1),
                              "last_prob": round(v.prob, 3), "smooth": round(v.smooth, 3), "recent_max": round(v.recent_max, 3),
                              "watchdog_checks": self.vad_checks, "watchdog_resets": self.vad_resets,
                              "input": "pre-NR cleaned signal"},
-                "hunt": self.hunter.enabled, "hunt_apply": self.hunter.apply, "hunter": self.hunter.state,
+                "hunt": self.hunter.enabled, "hunt_apply": self.hunter.apply, "hunt_explore": self.hunter.explore,
+                "drift": self.hunter.drift.enabled, "reacquire": self.hunter.reacquire,
+                "hunter": self.hunter.state, "timelock": self.hunter.timelock.state,
+                "drift_state": self.hunter.drift.state(), "reacquire_state": self.hunter.reacq_state(),
                 "hunt_history": list(self.hunter.history)[:5],
                 "self_tune": self.tuner.enabled, "lookahead": self.chain.lookahead_on,
                 "lookahead_ms": self.chain.lookahead_ms, "learn": learner.enabled, "ai_ear": self.ear.enabled,
@@ -383,9 +474,19 @@ class AudioEngine:
                 self.hunter.release_hold("hunt switched off")
         if "hunt_apply" in kw:
             self.hunter.apply = bool(kw["hunt_apply"])
+        if "hunt_explore" in kw:
+            self.hunter.explore = bool(kw["hunt_explore"])
+        if "drift" in kw:
+            self.hunter.drift.enabled = bool(kw["drift"])
+        if "reacquire" in kw:
+            self.hunter.reacquire = bool(kw["reacquire"])
+            if not self.hunter.reacquire and self.hunter.ride:
+                self.hunter._ride_end("re-acquire switched off")
         config.update({"smart": {"self_tune": self.tuner.enabled, "lookahead": self.chain.lookahead_on,
                                  "learn": learner.enabled, "ai_ear": self.ear.enabled,
-                                 "hunt": self.hunter.enabled, "hunt_apply": self.hunter.apply}})
+                                 "hunt": self.hunter.enabled, "hunt_apply": self.hunter.apply,
+                                 "hunt_explore": self.hunter.explore, "drift": self.hunter.drift.enabled,
+                                 "reacquire": self.hunter.reacquire}})
         return self.smart_state()
 
     def snapshot(self, m: dict | None = None) -> dict:
@@ -396,6 +497,8 @@ class AudioEngine:
             "vad": self.chain.vad_prob,
             "smartear": {"self_tune": self.tuner.enabled, "lookahead": self.chain.lookahead_on, "ai_ear": self.ear.enabled,
                          "learn": self._learn_on(), "hunt": self.hunter.enabled, "hunt_apply": self.hunter.apply,
+                         "hunt_explore": self.hunter.explore, "drift": self.hunter.drift.enabled,
+                         "reacquire": self.hunter.reacquire,
                          "dsp_load_pct": round(self.dsp_load * 100), "busy": self.busy,
                          "guide": self.guide.state(),
                          "hunter": self.hunter.state,

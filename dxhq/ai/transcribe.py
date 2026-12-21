@@ -34,7 +34,9 @@ def load_16k(path: str):
     return np.ascontiguousarray(x, dtype=np.float32)
 
 
-def transcribe(path: str, language: str | None = None) -> dict:
+def transcribe(path: str, language: str | None = None, initial_prompt: str | None = None, vad: bool = True) -> dict:
+    """`initial_prompt`: words expected in the audio (e.g. a time station's ID); priming Whisper with them helps a lot
+    on weak shortwave voices. `vad=False` keeps quiet speech that Whisper's own voice filter would drop."""
     backend, device = _backend()
     size = config.get("ai", "whisper_model", "small")
     if backend is None:
@@ -43,7 +45,7 @@ def transcribe(path: str, language: str | None = None) -> dict:
     if backend == "mlx-whisper":
         import mlx_whisper
         repo = f"mlx-community/whisper-{size}-mlx"
-        r = mlx_whisper.transcribe(audio, path_or_hf_repo=repo, language=language)
+        r = mlx_whisper.transcribe(audio, path_or_hf_repo=repo, language=language, initial_prompt=initial_prompt)
         segs = [{"start": round(s["start"], 1), "end": round(s["end"], 1), "text": s["text"].strip()} for s in r.get("segments", [])]
         return {"backend": backend, "device": device, "language": r.get("language"), "probability": None,
                 "text": r.get("text", "").strip(), "segments": segs}
@@ -54,7 +56,8 @@ def transcribe(path: str, language: str | None = None) -> dict:
         if _model is None or _model_key != key:
             _model = WhisperModel(size, device=device, compute_type="float16" if device == "cuda" else "int8")
             _model_key = key
-        segments, info = _model.transcribe(audio, language=language, vad_filter=True, beam_size=5)
+        segments, info = _model.transcribe(audio, language=language, vad_filter=vad, beam_size=5,
+                                           initial_prompt=initial_prompt)
         segs = [{"start": round(s.start, 1), "end": round(s.end, 1), "text": s.text.strip()} for s in segments]
     return {"backend": backend, "device": device, "language": info.language,
             "probability": round(info.language_probability, 3), "text": " ".join(s["text"] for s in segs),

@@ -44,6 +44,7 @@ class SmartRack:
         self.last_tune: dict[str, float] = {}
         self.tuner_active = False
         self.frozen = False          # HOLD: AUTO modules make no changes
+        self.program_hint: str | None = None   # "speech" | "music" | "time" while YOU GUIDE says what the program is
 
     def event(self, msg: str) -> None:
         ts = datetime.now(timezone.utc).strftime("%H:%M:%SZ")
@@ -64,7 +65,12 @@ class SmartRack:
         reasons: dict[str, str | None] = {k: None for k in self.hyst}
         lines = m.get("lines") or {}
         harm = lines.get("harm") or []
-        tones = lines.get("lines") or []
+        protect = self.chain.protect
+        # a protected frequency (a time station's 500 / 600 / 1000 Hz tone) is program, not a fault to notch
+        tones = [t for t in (lines.get("lines") or []) if not any(abs(t["f"] - p) <= 8 for p in protect)]
+        if protect:
+            mf = float(lines.get("mains_f") or m["mains"])
+            harm = [h for h in harm if not any(abs(h[0] * mf - p) <= 4 for p in protect)]
         program = m["kind"] in ("speech", "music", "noisy")
 
         if m["clip"] > 0.002 or inp.knee_frac > 0.002:
@@ -99,6 +105,26 @@ class SmartRack:
             reasons["comp"] = "uneven loudness — level it out"
         if m["kind"] == "speech" and m["snr_db"] < 12:
             reasons["lms"] = f"weak speech in noise (SNR {m['snr_db']:.0f} dB)"
+        if self.program_hint == "music":
+            # YOU said it's music: held notes are not whistles, drum hits are not static crashes, and the
+            # voice-only tools (presence EQ, speech denoiser, line enhancer) would colour or smear it
+            for k in ("eq", "neural", "lms"):
+                reasons[k] = None
+            if m["hets"] and m["hets"][0]["db"] < 20:
+                reasons["het"] = None
+            if m["impulse_rate"] <= 8:
+                reasons["blanker"] = None
+            if reasons.get("bandpass") and m["bw_hi"] < 3800:
+                reasons["bandpass"] = None      # music's top end comes and goes: don't cut it on a quiet passage
+
+        if self.program_hint == "time":
+            # time station: steady tones and 5 ms ticks are the program. No voice EQ / speech denoiser, no AUTO
+            # narrowing of the band (the hunt and the voice window handle it), whistles only when strong
+            for k in ("eq", "neural", "bandpass", "comp"):
+                reasons[k] = None
+            hets = [h for h in m["hets"] if not any(abs(h["f"] - p) <= 15 for p in protect)]
+            if not hets or hets[0]["db"] < 15:
+                reasons["het"] = None
 
         self.suggest = {}
         for key, why in reasons.items():
@@ -131,8 +157,9 @@ class SmartRack:
         b = self.chain.blocks
         lines = m.get("lines") or {}
         if key == "hum":
-            harm = [k for k, e in (lines.get("harm") or []) if e > 6]
             f0 = float(lines.get("mains_f") or m["mains"])
+            harm = [k for k, e in (lines.get("harm") or []) if e > 6
+                    and not any(abs(k * f0 - p) <= 4 for p in self.chain.protect)]
             p = b["hum"].params
             use = sorted(set(harm) | {1, 2}) if harm else []
             # notches are 3 Hz wide: ignore f0 wobble < 0.05 Hz and 1-line flicker; retune at most every 30 s
@@ -145,7 +172,8 @@ class SmartRack:
                 self.event(f"HUM/BUZZ locked to {f0:.2f} Hz, {len(use) or p['harmonics']} lines"
                            + (f" up to {f0 * max(use):.0f} Hz" if use else ""))
         elif key == "tones":
-            t = (lines.get("lines") or [])[:6]
+            t = [x for x in (lines.get("lines") or [])
+                 if not any(abs(x["f"] - p) <= 8 for p in self.chain.protect)][:6]
             new = [x["f"] for x in t]
             old = b["tones"].params["freqs"]
             if new and (not old or now - self.last_tune.get("tones_retune", 0) > 30) and \
@@ -154,9 +182,10 @@ class SmartRack:
                 b["tones"].set_params(freqs=new, widths=[max(3.0, x["w"]) for x in t])
                 self.event("TONE CLEAN notching " + ", ".join(f"{f:.0f} Hz" for f in new))
         elif key == "het":
-            new = [h["f"] for h in m["hets"]]
+            new = [h["f"] for h in m["hets"] if not any(abs(h["f"] - p) <= 15 for p in self.chain.protect)]
             old = b["het"].params["freqs"]
-            if new and (len(new) != len(old) or any(abs(a - c) > 15 for a, c in zip(sorted(new), sorted(old)))):
+            tol = getattr(self, "het_tol", 15.0)      # DRIFT TRACK: follow a moving whistle in smaller steps
+            if new and (len(new) != len(old) or any(abs(a - c) > tol for a, c in zip(sorted(new), sorted(old)))):
                 b["het"].set_params(freqs=new)
                 self.event("HET-NOTCH locked @ " + ", ".join(f"{f/1000:.2f} kHz" for f in new))
         elif key == "nr":
@@ -164,6 +193,10 @@ class SmartRack:
                 return
             # stronger when SNR is poor, capped to avoid "underwater" sound
             strength = round(min(1.6, max(0.6, 1.8 - m["snr_db"] / 15)), 2)
+            if self.program_hint == "music":
+                strength = min(strength, 1.0)     # strong NR turns sustained notes watery
+            elif self.program_hint == "time":
+                strength = min(strength, 0.8)     # steady tones look exactly like noise to NR
             if abs(strength - b["nr"].params["strength"]) > 0.15:
                 b["nr"].set_params(strength=strength)
                 self.event(f"SPECTRAL-NR strength → {strength:.2f} (SNR {m['snr_db']:.0f} dB)")
@@ -173,6 +206,8 @@ class SmartRack:
                 return       # after the first 30 s the SELF-TUNE tuner refines the top edge
             hi = float(min(4500, max(2400, m["bw_hi"] + 200)))
             lo = float(max(150, min(350, m["bw_lo"])))
+            if self.program_hint == "music":     # keep the bass line and the cymbals
+                hi, lo = max(hi, 4000.0), min(lo, 120.0)
             p = b["bandpass"].params
             if abs(hi - p["high"]) > 150 or abs(lo - p["low"]) > 60:
                 b["bandpass"].set_params(low=lo, high=hi)

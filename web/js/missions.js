@@ -1,4 +1,4 @@
-import { $, $$, api, bus, fmt, modal, post, toast } from './core.js';
+import { $, $$, api, bus, fmt, modal, post, toast, c4 } from './core.js';
 import { renderPlan } from './missionplan.js';
 
 export function init() {
@@ -80,12 +80,12 @@ async function loadWish(refresh = false) {
 function addWish() {
   const body = modal('ADD WISHLIST STATION', `<form id="wf" class="col"><div class="field"><label>STATION</label><input name="station" required></div>
     <div class="row"><div class="field"><label>FREQ kHz</label><input name="freq_khz" type="number" step="0.1"></div><div class="field grow"><label>COUNTRY</label><input name="country"></div></div>
-    <div class="row"><div class="field"><label>LAT</label><input name="lat" type="number" step="0.0001"></div><div class="field"><label>LON</label><input name="lon" type="number" step="0.0001"></div></div>
+    <div class="row"><div class="field"><label>LAT</label><input name="lat" type="number" step="any"></div><div class="field"><label>LON</label><input name="lon" type="number" step="any"></div></div>
     <div class="field"><label>NOTES</label><input name="notes"></div><button class="warn">ADD</button></form>`);
   body.querySelector('#wf').onsubmit = async e => {
     e.preventDefault();
     const d = {}; new FormData(e.target).forEach((v, k) => { if (v !== '') d[k] = v; });
-    for (const k of ['freq_khz', 'lat', 'lon']) if (d[k]) d[k] = parseFloat(d[k]);
+    for (const k of ['freq_khz', 'lat', 'lon']) if (d[k]) d[k] = (k === 'lat' || k === 'lon') ? c4(d[k]) : parseFloat(d[k]);
     await post('/wish', d); $('#modal').classList.remove('open'); loadWish();
   };
 }

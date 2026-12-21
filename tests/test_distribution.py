@@ -88,3 +88,12 @@ def test_no_source_file_is_git_ignored():
              and "__pycache__" not in p.parts]
     r = subprocess.run(["git", "check-ignore", *files], cwd=ROOT, capture_output=True, text=True)
     assert not r.stdout.strip(), f"source files ignored by .gitignore:\n{r.stdout}"
+
+
+def test_coordinates_round_to_four_decimals():
+    """The LOG form's coordinate inputs take 4 decimals; long HFCC/Aoki/EiBi floats used to block saving."""
+    from dxhq.api_data import r4
+    assert r4(59.750000001) == 59.75 and r4(-151.73333333) == -151.7333 and r4("41.87081234") == 41.8708
+    assert r4(None) is None and r4("") is None and r4("x") is None
+    js = (ROOT / "web" / "js" / "log.js").read_text(encoding="utf-8")
+    assert 'step="0.0001"' not in js and "c4(" in js

@@ -1,4 +1,4 @@
-import { $, $$, api, bus, fmt, modal, newContact, post, state, toast } from './core.js';
+import { $, $$, api, bus, c4, fmt, modal, newContact, post, state, toast } from './core.js';
 import { renderCapture } from './capview.js';
 import { openPath, showWindow, verdictBadge } from './propwin.js';
 const altOf = c => ({ station: c.station, schedule_id: c.id, confidence: c.confidence, language: c.language, country: c.country,
@@ -9,6 +9,11 @@ const STATUS_BADGE = { verified: '<span class="g" title="verified ID: heard the 
   unidentified: '<span class="r" title="unidentified (not counted in totals)">UNID</span>' };
 
 let logs = [];
+
+// A hand-off (✎ LOG IT on RECEIVE, LOG on DATABASE) can arrive before this page has ever been opened. Listen from
+// the start and keep the latest one until init() has built the form, so the picked station is never dropped.
+let ready = false, queued = null;
+bus.on('prefill-log', d => { if (ready) prefill(d); else queued = d; });
 
 export function init() {
   const f = $('#logform');
@@ -21,7 +26,6 @@ export function init() {
   bus.on('operator-changed', o => { if (!f.logger.value) f.logger.value = o.default_logger || ''; });
   f.logger.onchange = () => localStorage.setItem('dx.logger', f.logger.value.trim());
   $('#logq').oninput = () => { clearTimeout($('#logq')._t); $('#logq')._t = setTimeout(load, 250); };
-  bus.on('prefill-log', prefill);
   $('#lf-capnow').onclick = async () => {
     try {
       const cap = await post('/capture', { freq_khz: parseFloat(f.freq_khz.value) || null, station: f.station.value || undefined });
@@ -40,6 +44,8 @@ export function init() {
   bus.on('log-changed', () => { recentAt = 0; });
   stationPicker(f);
   load(); loadRecs();
+  ready = true;
+  if (queued) { const d = queued; queued = null; prefill(d); }
 }
 
 // Station dropdown: your recently logged stations, shown as soon as you click the box (even when a name is
@@ -61,7 +67,7 @@ function stationPicker(f) {
   const close = () => { box.classList.add('hidden'); hi = -1; };
   const pick = e => {
     f.station.value = e.station;
-    for (const k of ['country', 'language', 'site', 'lat', 'lon']) if (e[k] != null && e[k] !== '') f[k].value = e[k];
+    for (const k of ['country', 'language', 'site', 'lat', 'lon']) if (e[k] != null && e[k] !== '') f[k].value = k === 'lat' || k === 'lon' ? c4(e[k]) : e[k];
     f.schedule_id.value = '';
     close();
     inp.dispatchEvent(new Event('change', { bubbles: true }));
@@ -107,7 +113,7 @@ function prefill(d) {
   // any candidate list on screen belongs to the previous frequency / entry
   if (handoff || (d.freq_khz && +d.freq_khz !== candListFreq)) { $('#lf-candlist').innerHTML = ''; candListFreq = null; candReq++; }
   for (const k of ['freq_khz', 'station', 'country', 'language', 'site', 'lat', 'lon', 'schedule_id', 'recording_id', 'id_status', 'language_heard']) {
-    if (d[k] !== undefined && d[k] !== null && f[k]) f[k].value = d[k];
+    if (d[k] !== undefined && d[k] !== null && f[k]) f[k].value = k === 'lat' || k === 'lon' ? c4(d[k]) : d[k];
   }
   if (d.alternates !== undefined) setAlts(d.alternates);
   if (d.recordings !== undefined) setRecs(d.recordings);
@@ -252,7 +258,7 @@ async function save(e) {
   const body = {};
   new FormData(f).forEach((v, k) => { if (v !== '') body[k] = v; });
   body.freq_khz = parseFloat(body.freq_khz);
-  for (const k of ['lat', 'lon']) if (body[k] !== undefined) body[k] = parseFloat(body[k]);
+  for (const k of ['lat', 'lon']) if (body[k] !== undefined) body[k] = c4(body[k]) === '' ? undefined : c4(body[k]);
   for (const k of ['schedule_id', 'recording_id']) if (body[k] !== undefined) body[k] = parseInt(body[k]);
   body.alternates = alts;
   body.recording_ids = [...$$('#lf-recs input[data-rid]:checked')].map(cb => +cb.dataset.rid);
@@ -340,8 +346,8 @@ async function editEntry(id) {
       <div class="row"><div class="field grow"><label>COUNTRY</label><input name="country" value="${v(e.country)}"></div>
         <div class="field grow"><label>LANGUAGE</label><input name="language" value="${v(e.language)}"></div></div>
       <div class="field"><label>TRANSMITTER SITE</label><input name="site" value="${v(e.site)}"></div>
-      <div class="row"><div class="field grow"><label>TX LAT</label><input name="lat" type="number" step="0.0001" value="${v(e.lat)}"></div>
-        <div class="field grow"><label>TX LON</label><input name="lon" type="number" step="0.0001" value="${v(e.lon)}"></div>
+      <div class="row"><div class="field grow"><label>TX LAT</label><input name="lat" type="number" step="any" value="${c4(e.lat)}"></div>
+        <div class="field grow"><label>TX LON</label><input name="lon" type="number" step="any" value="${c4(e.lon)}"></div>
         <div class="field grow"><label>SINPO</label><input name="sinpo" maxlength="5" value="${v(e.sinpo)}"></div></div>
       <div class="field"><label>NOTES</label><textarea name="notes" rows="4">${v(e.notes)}</textarea></div>
       <div class="row"><div class="field grow"><label>ID STATUS</label><select name="id_status">${["verified", "probable", "tentative", "unidentified"].map(s =>
@@ -362,7 +368,7 @@ async function editEntry(id) {
     const list = await api(`/identify?freq=${f.freq_khz.value}&t=${f.ts_utc.value}:00`);
     box.innerHTML = candCards(list);
     wireCands(box, list, c => {
-      for (const k of ['station', 'country', 'language', 'site', 'lat', 'lon']) f[k].value = c[k] ?? '';
+      for (const k of ['station', 'country', 'language', 'site', 'lat', 'lon']) f[k].value = k === 'lat' || k === 'lon' ? c4(c[k]) : c[k] ?? '';
       f.schedule_id.value = c.id;
       box.innerHTML = `<span class="g tiny">Selected ${fmt.esc(c.station)} — press SAVE CHANGES to keep it.</span>`;
     });
@@ -378,7 +384,7 @@ async function editEntry(id) {
       b.alternates = [{ station: e.station, schedule_id: e.schedule_id, language: e.language, country: e.country, site: e.site, lat: e.lat, lon: e.lon },
                       ...(e.alternates || []).filter(a => a.station !== b.station)].slice(0, 6);
     b.ts_utc = b.ts_utc ? b.ts_utc + ':00' : undefined;
-    for (const k of ['freq_khz', 'lat', 'lon']) b[k] = b[k] === '' ? null : parseFloat(b[k]);
+    for (const k of ['freq_khz', 'lat', 'lon']) b[k] = b[k] === '' ? null : k === 'freq_khz' ? parseFloat(b[k]) : c4(b[k]);
     b.schedule_id = b.schedule_id ? parseInt(b.schedule_id) : undefined;
     if (b.schedule_id === e.schedule_id) delete b.schedule_id;
     try {
@@ -474,12 +480,72 @@ async function renderEntryRecordings(el, id) {
   });
 }
 
+// RECORDINGS filter: station, frequency, kind (auto voice captures / your REC takes), text (station, notes, transcript)
+const TIME_KHZ = new Set([2500, 3330, 5000, 7850, 10000, 14670, 15000, 20000, 25000]);
+const recFilter = Object.assign({ station: '', freq: '', kind: '', q: '' },
+  (() => { try { return JSON.parse(localStorage.getItem('dxhq.recFilter') || '{}'); } catch { return {}; } })());
+let allRecs = [];
+
+function recMatches(r) {
+  const f = recFilter;
+  if (f.station === '__time') { if (!TIME_KHZ.has(Math.round(r.freq_khz || 0))) return false; }
+  else if (f.station && (r.station || '') !== f.station) return false;
+  if (f.freq && String(Math.round(r.freq_khz || 0)) !== f.freq) return false;
+  const auto = (r.notes || '').startsWith('auto ');
+  if (f.kind === 'auto' && !auto) return false;
+  if (f.kind === 'rec' && auto) return false;
+  if (f.q) {
+    const hay = `${r.station || ''} ${r.notes || ''} ${r.transcript || ''} ${r.freq_khz || ''}`.toLowerCase();
+    if (!f.q.toLowerCase().split(/\s+/).filter(Boolean).every(w => hay.includes(w))) return false;
+  }
+  return true;
+}
+
+function recFilterBar(recs) {
+  const count = (key) => recs.reduce((m, r) => { const k = key(r); if (k) m.set(k, (m.get(k) || 0) + 1); return m; }, new Map());
+  const st = [...count(r => r.station || '').entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  const fq = [...count(r => r.freq_khz ? String(Math.round(r.freq_khz)) : '').entries()].sort((a, b) => +a[0] - +b[0]);
+  const top = {};      // most common station name on each frequency, to label the kHz list
+  recs.forEach(r => { if (!r.freq_khz || !r.station) return; const k = String(Math.round(r.freq_khz)); (top[k] ||= {})[r.station] = (top[k][r.station] || 0) + 1; });
+  const lbl = k => { const t = top[k]; return t ? ' · ' + Object.entries(t).sort((a, b) => b[1] - a[1])[0][0] : ''; };
+  const ntime = recs.filter(r => TIME_KHZ.has(Math.round(r.freq_khz || 0))).length;
+  const opt = (v, text, cur) => `<option value="${fmt.esc(v)}"${v === cur ? ' selected' : ''}>${fmt.esc(text)}</option>`;
+  return `<div id="recfilter" class="tiny" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:2px 0 6px" data-tip="recfilter">
+    <select data-rf="station">${opt('', 'ALL STATIONS', recFilter.station)}${ntime ? opt('__time', `⏱ TIME STATIONS (${ntime})`, recFilter.station) : ''}${st.map(([k, n]) => opt(k, `${k} (${n})`, recFilter.station)).join('')}</select>
+    <select data-rf="freq">${opt('', 'ALL kHz', recFilter.freq)}${fq.map(([k, n]) => opt(k, `${k} kHz${lbl(k)} (${n})`, recFilter.freq)).join('')}</select>
+    <select data-rf="kind">${opt('', 'ALL TAKES', recFilter.kind)}${opt('auto', '🎙 AUTO VOICE CAPTURES', recFilter.kind)}${opt('rec', '● MY REC TAKES', recFilter.kind)}</select>
+    <input data-rf="q" type="search" placeholder="search station / notes / transcript" value="${fmt.esc(recFilter.q)}" style="flex:1;min-width:140px">
+    <span class="dim" id="recfilter-n"></span>
+    <button data-rf-clear title="show every recording">CLEAR</button></div>`;
+}
+
 async function loadRecs() {
-  const recs = await api('/recordings');
+  allRecs = await api('/recordings');
+  const host = $('#rectable');
+  let bar = $('#recfilter');
+  const html = recFilterBar(allRecs);
+  if (bar) bar.outerHTML = html; else host.insertAdjacentHTML('beforebegin', html);
+  bar = $('#recfilter');
+  // a station / kHz that no longer exists (recordings deleted): drop it rather than show an empty table
+  if (recFilter.station && recFilter.station !== '__time' && !allRecs.some(r => (r.station || '') === recFilter.station)) recFilter.station = '';
+  if (recFilter.freq && !allRecs.some(r => String(Math.round(r.freq_khz || 0)) === recFilter.freq)) recFilter.freq = '';
+  const save = () => { localStorage.setItem('dxhq.recFilter', JSON.stringify(recFilter)); renderRecs(); };
+  bar.querySelectorAll('[data-rf]').forEach(el => {
+    el.value = recFilter[el.dataset.rf];
+    el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', () => { recFilter[el.dataset.rf] = el.value; save(); });
+  });
+  bar.querySelector('[data-rf-clear]').onclick = () => { Object.assign(recFilter, { station: '', freq: '', kind: '', q: '' }); loadRecs(); save(); };
+  renderRecs();
+}
+
+function renderRecs() {
+  const recs = allRecs.filter(recMatches);
+  const n = $('#recfilter-n');
+  if (n) n.textContent = recs.length === allRecs.length ? `${allRecs.length} recordings` : `${recs.length} of ${allRecs.length}`;
   $('#rectable').innerHTML = '<tr><th>STARTED</th><th>kHz</th><th>STATION</th><th>LEN</th><th>PLAY</th><th>TRANSCRIPT</th><th></th></tr>' + recs.map(r => `
     <tr><td>${fmt.utc(r.started)}</td><td>${fmt.khz(r.freq_khz)}</td><td>${fmt.esc(r.station)}${r.log_id ? ' <span class="g tiny">LOG#' + r.log_id + '</span>' : ''}</td>
     <td>${r.duration_s.toFixed(0)}s</td><td><audio controls preload="none" src="/api/recordings/${r.id}/audio" style="height:26px;width:200px"></audio></td>
-    <td class="tiny" style="max-width:340px">${r.language ? `<span class="a">[${fmt.esc(r.language)}]</span> ` : ''}${fmt.esc(r.transcript || '')}</td>
+    <td class="tiny" style="max-width:340px">${(r.notes || '').startsWith('auto ') ? `<span class="c">🎙 ${fmt.esc(r.notes.slice(5))}</span><br>` : ''}${r.language ? `<span class="a">[${fmt.esc(r.language)}]</span> ` : ''}${fmt.esc(r.transcript || '')}</td>
     <td style="white-space:nowrap"><button data-tr="${r.id}">TRANSCRIBE</button> <button data-lk="${r.id}" title="log this recording">LOG</button> <button data-rd="${r.id}" class="danger">✕</button></td></tr>`).join('');
   $$('#rectable [data-tr]').forEach(b => b.onclick = async () => {
     b.disabled = true; b.textContent = 'WORKING…';
@@ -492,6 +558,7 @@ async function loadRecs() {
     prefill({ freq_khz: r.freq_khz, station: r.station, recording_id: r.id });
   });
   $$('#rectable [data-rd]').forEach(b => b.onclick = async () => { if (!confirmDel()) return; await api('/recordings/' + b.dataset.rd, { method: 'DELETE' }); loadRecs(); });
+  if (!recs.length && allRecs.length) $('#rectable').insertAdjacentHTML('beforeend', '<tr><td colspan="7" class="dim">No recordings match the filter (CLEAR shows all).</td></tr>');
 }
 async function poll(id) {
   const s = await api(`/recordings/${id}/transcribe`);

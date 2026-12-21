@@ -20,6 +20,8 @@ from collections import deque
 import numpy as np
 from scipy import signal
 
+from . import offline
+
 # (block, param, step, lo, hi, multiplicative?)
 KNOBS = [
     ("nr", "strength", 0.2, 0.3, 2.0, False),
@@ -31,8 +33,21 @@ KNOBS = [
 ]
 
 
-def score_audio(y: np.ndarray, vad: np.ndarray, sr: int, block: int, skip: int = 25) -> dict:
-    bp = signal.butter(4, [300, 3000], "bandpass", fs=sr, output="sos")
+# With YOU's I HEAR MUSIC hint: score the whole program band, never narrow it below 3.8 kHz, keep NR gentle and
+# crash repair less eager (drum hits), and ignore syllabic modulation (a voice measure that music doesn't have).
+MUSIC_BAND = (150.0, 4500.0)
+MUSIC_LIMITS = {"bandpass.high": (3800.0, None), "nr.strength": (None, 1.2), "nr.max_atten_db": (None, 14.0),
+                "blanker.threshold": (9.0, None)}
+# Time station: judge the tick / tone / announcement band, keep NR gentle (steady tones look like noise to it),
+# never cut the band below the 1000 / 1200 Hz ticks, and no syllabic-modulation term.
+TIME_BAND = (300.0, 1400.0)
+TIME_LIMITS = {"bandpass.high": (1400.0, None), "nr.strength": (None, 0.9), "nr.max_atten_db": (None, 10.0),
+               "blanker.threshold": (9.0, None)}
+
+
+def score_audio(y: np.ndarray, vad: np.ndarray, sr: int, block: int, skip: int = 25,
+                band: tuple[float, float] = (300.0, 3000.0)) -> dict:
+    bp = signal.butter(4, list(band), "bandpass", fs=sr, output="sos")
     yb = signal.sosfilt(bp, y)
     nb = len(yb) // block
     lv = 10 * np.log10(np.mean(yb[: nb * block].reshape(nb, block) ** 2, axis=1) + 1e-12)
@@ -126,13 +141,16 @@ class Tuner:
         if m.get("dropout") or m.get("kind") == "silence":
             return None
         h = getattr(eng, "hunter", None)
-        if h is not None and (h.held or h.state.get("status") in ("hunting", "found", "guided")):
-            return None          # noise-only: the SIGNAL HUNT owns the rack; nothing meaningful to fine-tune
+        if h is not None and getattr(h, "running", False):
+            return None          # a hunt run is using the CPU right now: next turn
+        g = getattr(eng, "guide", None)
+        if m.get("kind") == "noise" and not (g is not None and g.hinted) \
+                and not (h is not None and h.state.get("status") == "found"):
+            return None          # pure static and nobody says there's a program: the hunt explores instead
         live = eng.chain
         knobs = self._eligible(live)
         if not knobs:
             return None
-        g = getattr(eng, "guide", None)
         pick = None
         while self.focus and pick is None:       # follow your BETTER first
             key = self.focus.popleft()
@@ -142,6 +160,12 @@ class Tuner:
             self.knob_i += 1
         blk, prm, step, lo, hi, mult = pick
         key = f"{blk}.{prm}"
+        music = bool(g is not None and getattr(g, "music", False))
+        timem = bool(g is not None and getattr(g, "time_station", False))
+        limits = TIME_LIMITS if timem else MUSIC_LIMITS if music else {}
+        if key in limits:
+            mlo, mhi = limits[key]
+            lo, hi = (max(lo, mlo) if mlo is not None else lo), (min(hi, mhi) if mhi is not None else hi)
         base_v = float(live.blocks[blk].params[prm])
 
         def stepped(v, d, n=1):
@@ -169,22 +193,27 @@ class Tuner:
         for v in cands:
             ch = copy.deepcopy(snapshot)
             ch.blocks[blk].set_params(**{prm: v})
-            outs = []
-            for i, (xb, vb) in enumerate(items):
-                ch.vad_prob = None if vb < 0 else vb
-                outs.append(ch.process(xb)[2])
-                if i % 8 == 7:
-                    time.sleep(0.002)        # yield the CPU / GIL so the live audio thread is never starved
-            y = np.concatenate(outs)
-            lat = ch.latency()
+            # judged in the hunt's worker process (the live audio never waits on it), else here
+            done = offline.run_chain(ch, [xb for xb, _ in items], [None if vb < 0 else vb for _, vb in items])
+            if done is not None:
+                y, lat = done
+            else:
+                outs = []
+                for i, (xb, vb) in enumerate(items):
+                    ch.vad_prob = None if vb < 0 else vb
+                    outs.append(ch.process(xb)[2])
+                    if i % 8 == 7:
+                        time.sleep(0.002)        # yield the CPU / GIL so the live audio thread is never starved
+                y = np.concatenate(outs)
+                lat = ch.latency()
             y = y[lat:]
             vv = np.repeat(vads, 1)[: len(y) // B]
-            results[v] = score_audio(y, vv, eng.sr, B)
+            results[v] = score_audio(y, vv, eng.sr, B, band=TIME_BAND if timem else MUSIC_BAND if music else (300.0, 3000.0))
         base = results[base_v]
 
         def total(r):
             loss = max(0.0, base["speech"] - r["speech"] - 1.0)
-            return r["snr"] + 0.5 * r["mod"] - 1.0 * loss
+            return r["snr"] + (0.0 if music or timem else 0.5) * r["mod"] - 1.0 * loss
 
         scores = {v: total(r) for v, r in results.items()}
         best = max(scores, key=scores.get)

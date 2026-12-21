@@ -730,6 +730,33 @@ def _learning_hooks() -> None:
     engine.hunter.targets_fn = hunt_targets
     coach.on_knob = on_knob
 
+    def on_voice_capture(info: dict, prompt: str | None) -> None:
+        """A captured announcement: store it as a recording, transcribe it (primed with the station's ID wording),
+        tell the voice capture what was said (a station name confirms the station)."""
+        rec = _register_recording(info)
+        hub.publish("smart", {"type": "voice_capture", "file": info["file"], "id": rec.get("id")})
+        rid = rec["id"]
+        TRANSCRIBING[rid] = "running"
+        try:
+            from .ai.transcribe import transcribe
+            res = transcribe(info["path"], initial_prompt=prompt, vad=False)
+            with session() as s2:
+                rr = s2.get(Recording, rid)
+                rr.transcript = res["text"]
+                rr.language = f"{res['language']}" + (f" ({res['probability']*100:.0f}%)" if res.get("probability") else "")
+                s2.add(rr); s2.commit()
+            TRANSCRIBING[rid] = "done"
+            k = engine.voicecap.heard(info["file"], res["text"])
+            hub.publish("smart", {"type": "voice_capture", "file": info["file"], "id": rid, "text": res["text"][:200],
+                                  "station": k})
+        except Exception as e:  # noqa: BLE001 - no transcriber installed etc.: the recording is still saved
+            TRANSCRIBING[rid] = f"error: {e}"
+            for r in engine.voicecap.history:
+                if r["file"] == info["file"]:
+                    r["status"] = f"saved (no transcript: {str(e)[:60]})"
+
+    engine.voicecap.on_capture = on_voice_capture
+
 
 _learning_hooks()
 
@@ -742,18 +769,42 @@ def smart_get():
 
 @app.post("/api/smart")
 def smart_set(body: dict):
-    st = engine.set_smart(**{k: body[k] for k in ("self_tune", "lookahead", "learn", "ai_ear", "hunt", "hunt_apply") if k in body})
+    st = engine.set_smart(**{k: body[k] for k in ("self_tune", "lookahead", "learn", "ai_ear", "hunt", "hunt_apply", "hunt_explore",
+                                                    "drift", "reacquire")
+                             if k in body})
     engine.smart.event("SMART EAR: " + ", ".join(f"{k.replace('_', ' ').upper()} {'ON' if v else 'OFF'}" for k, v in body.items()))
     return st
 
 
 @app.post("/api/smart/guide")
 def smart_guide(body: dict):
-    """YOU GUIDE. {speech: true|false} = I HEAR SPEECH hint; {feedback: 'better'|'worse'} judges the latest
-    automatic change to the live rack (WORSE undoes it)."""
+    """YOU GUIDE. {speech: true|false} = I HEAR SPEECH hint, {music: true|false} = I HEAR MUSIC hint,
+    {faint: true|false} = FAINT SIGNAL (something is there, type unclear), {time: true|false} = TIME STATION (the four
+    are exclusive); {time_mode: 'strict'|'emphasis'|'focus'} = TIME FILTER mode; {capture_voice: true} = record the
+    (next) announcement; {try_new: true} = put a setting not heard yet on the live rack; {stabilize: true} = the
+    station shifted, re-optimise without blaming the last change; {hold: bool}; {feedback: 'better'|'worse'} judges
+    the latest automatic change (WORSE undoes it)."""
     g = engine.guide
+    freq = (coach.radio or {}).get("freq_khz")
+    if "faint" in body:
+        return g.set_faint(bool(body["faint"]), freq)
+    if "time_mode" in body:
+        try:
+            return g.set_time_mode(str(body["time_mode"]))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+    if body.get("capture_voice"):
+        return g.capture_voice(freq)
+    if body.get("stabilize"):
+        return g.stabilize()
     if "speech" in body:
         return g.set_speech(bool(body["speech"]), (coach.radio or {}).get("freq_khz"))
+    if "music" in body:
+        return g.set_music(bool(body["music"]), (coach.radio or {}).get("freq_khz"))
+    if "time" in body:
+        return g.set_time(bool(body["time"]), (coach.radio or {}).get("freq_khz"))
+    if body.get("try_new"):
+        return g.try_new()
     if "hold" in body:
         return g.set_hold(bool(body["hold"]))
     fb = str(body.get("feedback") or "").lower()
@@ -761,7 +812,8 @@ def smart_guide(body: dict):
         return g.worse()
     if fb == "better":
         return g.better()
-    raise HTTPException(400, "send {speech: bool} or {feedback: 'better'|'worse'}")
+    raise HTTPException(400, "send {speech|music|faint|time: bool}, {time_mode: str}, {capture_voice: true}, "
+                             "{try_new: true}, {stabilize: true}, {hold: bool} or {feedback: 'better'|'worse'}")
 
 
 @app.get("/api/smart/learned")

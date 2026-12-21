@@ -1,5 +1,5 @@
 import { openPath } from './propwin.js';
-import { $, $$, api, bus, fmt, modal, post, state, toast } from './core.js';
+import { $, $$, api, bus, fmt, modal, post, state, toast, c4 } from './core.js';
 
 const BANDS = ['MW', '120m', '90m', '75m', '60m', '49m', '41m', '31m', '25m', '22m', '19m', '16m', '15m', '13m', '11m', 'SW', 'LW'];
 let rows = [];
@@ -122,13 +122,13 @@ function addStation() {
     <div class="field grow"><label>STATION</label><input name="station" required></div></div>
     <div class="row"><div class="field grow"><label>COUNTRY</label><input name="country"></div><div class="field grow"><label>LANGUAGE</label><input name="language"></div></div>
     <div class="row"><div class="field grow"><label>SITE</label><input name="site"></div><div class="field"><label>POWER kW</label><input name="power_kw" type="number"></div></div>
-    <div class="row"><div class="field"><label>LAT</label><input name="lat" type="number" step="0.0001"></div><div class="field"><label>LON</label><input name="lon" type="number" step="0.0001"></div>
+    <div class="row"><div class="field"><label>LAT</label><input name="lat" type="number" step="any"></div><div class="field"><label>LON</label><input name="lon" type="number" step="any"></div>
     <div class="field"><label>START UTC</label><input name="start_utc" value="0000"></div><div class="field"><label>END UTC</label><input name="end_utc" value="2400"></div></div>
     <button class="warn">SAVE</button></form>`);
   body.querySelector('#addf').onsubmit = async e => {
     e.preventDefault();
     const d = {}; new FormData(e.target).forEach((v, k) => { if (v !== '') d[k] = v; });
-    for (const k of ['freq_khz', 'lat', 'lon', 'power_kw']) if (d[k]) d[k] = parseFloat(d[k]);
+    for (const k of ['freq_khz', 'lat', 'lon', 'power_kw']) if (d[k]) d[k] = (k === 'lat' || k === 'lon') ? c4(d[k]) : parseFloat(d[k]);
     for (const k of ['start_utc', 'end_utc']) d[k] = parseInt(d[k] || 0);
     await post('/schedule', d); toast('Station added', 'ok'); $('#modal').classList.remove('open'); sources();
   };

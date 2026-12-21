@@ -172,3 +172,67 @@ def test_sqi_better_for_clean_signal():
     clean, _ = _sim_metrics(hiss_db=-60)
     noisy, _ = _sim_metrics(hiss_db=-22, hum_db=-30, impulses=5)
     assert clean["sqi"] > noisy["sqi"] + 15
+
+
+def test_retuning_from_another_thread_never_breaks_the_audio_thread():
+    """Regression: the hunter / guide / API change hum harmonics (section count) while the DSP thread filters.
+    SosFilter used to swap sos and zi in two steps -> "Invalid zi shape" in sosfilt, every block after, audio dead."""
+    import copy
+    import threading
+
+    ch = Chain(48000)
+    hum = ch.blocks["hum"]
+    stop = threading.Event()
+    errors = []
+
+    def retune():
+        i = 0
+        while not stop.is_set():
+            ch.set_protect([600.0] if i % 2 else [])        # 12 <-> 11 notch sections
+            hum.set_params(harmonics=6 + i % 9)
+            i += 1
+
+    t = threading.Thread(target=retune, daemon=True)
+    t.start()
+    x = np.random.default_rng(0).normal(0, 0.1, 960)
+    try:
+        for _ in range(3000):
+            try:
+                y = hum.process(x)
+                assert np.all(np.isfinite(y))
+                copy.deepcopy(hum.f)                           # hunter / SELF-TUNE snapshot the live chain
+            except Exception as e:  # noqa: BLE001
+                errors.append(e)
+                break
+    finally:
+        stop.set()
+        t.join(2)
+    assert not errors, errors
+    c = copy.deepcopy(hum.f)
+    assert c.zi.shape == (c.sos.shape[0], 2) and c.zi is not hum.f.zi
+
+
+def test_voice_top_edge_ignores_static_that_is_there_between_words_too():
+    """High-end static (3-5 kHz) on a radio whose audio rolls off above ~5 kHz used to count as 'program', so the
+    band-pass stayed wide open. Speech-vs-gap contrast finds the top of the voice (~2.6 kHz here) instead."""
+    from scipy import signal as sg
+    rng = np.random.default_rng(11)
+    secs = 30
+    n = secs * SR
+    voice = sg.sosfilt(sg.butter(6, [250, 2600], "bandpass", fs=SR, output="sos"), rng.normal(0, 1, n))
+    words = (np.floor(np.arange(n) / SR / 0.6) % 2 == 0)            # 0.6 s on / 0.6 s off "words"
+    voice *= words * 0.15
+    # static that comes and goes in bursts (minimum-statistics floors sit under it), in words and gaps alike
+    burst = np.repeat(rng.random(n // 4800 + 1) < 0.5, 4800)[:n] * 1.0
+    burst = sg.sosfilt(sg.butter(1, 20, fs=SR, output="sos"), burst)
+    static = sg.sosfilt(sg.butter(4, [2800, 5000], "bandpass", fs=SR, output="sos"), rng.normal(0, 1, n)) * 0.08 * burst
+    crack = (rng.random(n) < 3e-4) * rng.normal(0, 0.5, n)
+    crack = sg.sosfilt(sg.butter(2, [2500, 5000], "bandpass", fs=SR, output="sos"), crack)
+    rolloff = sg.butter(8, 5200, fs=SR, output="sos")                # the radio's own audio bandwidth
+    x = sg.sosfilt(rolloff, voice + static + crack + rng.normal(0, 0.002, n))
+    a = Analyzer(SR)
+    m = None
+    for i in range(0, n, B):
+        a.vad_prob = 0.9 if words[i] else 0.05
+        m = a.feed(x[i:i + B]) or m
+    assert m["bw_hi"] <= 3400, m["bw_hi"]          # was ~5000 (the top of the static)

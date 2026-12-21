@@ -53,6 +53,8 @@ function setLink(on) {
 }
 
 // ---------------------------------------------------------------- formatting
+// coordinates are kept to 4 decimals (~11 m); '' / null stay empty
+export const c4 = v => (v === '' || v == null || !isFinite(+v)) ? '' : Math.round(+v * 1e4) / 1e4;
 export const fmt = {
   n: (v, d = 1) => (v === null || v === undefined || Number.isNaN(v)) ? '--' : Number(v).toFixed(d),
   khz: v => v == null ? '--' : (v >= 10000 ? Number(v).toFixed(0) : Number(v).toFixed(v % 1 ? 1 : 0)),

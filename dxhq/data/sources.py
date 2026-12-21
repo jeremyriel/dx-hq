@@ -1,4 +1,4 @@
-"""Refresh station databases into the Schedule table.  CLI: python -m dxmonitor.data.sources [--check]"""
+"""Refresh station databases into the Schedule table.  CLI: python -m dxhq.data.sources [--check]"""
 from __future__ import annotations
 
 import json

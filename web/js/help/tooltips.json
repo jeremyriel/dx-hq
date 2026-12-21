@@ -890,8 +890,8 @@
  },
  "hunt": {
   "title": "Signal hunt",
-  "plain": "When you're tuned to a frequency where a station should be audible (scheduled on air, ionosphere path open) but you hear nothing but noise, DX-HQ keeps experimenting: every so often it quietly runs the last few seconds of audio through different isolation recipes (tight voice filters with strong noise reduction, a line enhancer, a wide music filter, the AI denoiser) and checks whether any of them reveals speech or music. It tries often at first, then less often (up to every 5 minutes) while nothing turns up, and it also suggests one knob to try between tests.",
-  "tech": "Gate: identify(freq) has an on-air candidate with path OPEN/MARGINAL, and VAD speech share < 25% over 30 s and no speech/music class with SNR > 8 (dead air excluded). Evidence per recipe on a 6 s clip: Silero VAD top-20% probability ×100 + 2×(syllabic modulation gain) + 30×(flatness drop in 300–3000 Hz). First a sweep of recipes, then refinement of the best (band edges, NR strength, LMS). Interval 20 s ×2 per empty run to 300 s; 30 s while evidence is present.",
+  "plain": "When all you hear is noise, DX-HQ keeps experimenting. Every so often it quietly runs the last few seconds of audio through different isolation recipes (tight voice filters with strong noise reduction, a line enhancer, a wide music filter, the AI denoiser, tick / tone filters on time stations) and compares each one with the rack you are hearing now. A recipe is put on the rack only when it beats the current sound. It hunts whether or not a station is scheduled (schedules are incomplete; stations it expects are listed). It tests every 20 s at first, then less often (at most every 90 s) while nothing turns up, and suggests one radio knob to try between tests. On pure static, EXPLORE puts a new recipe on the rack for you to judge, and ✦ TRY NEW does it on demand.",
+  "tech": "Gate: VAD speech share < 25% over 30 s and no speech/music class with SNR > 8 (dead air excluded); time stations keep refining even with signal. Presence: syllabic modulation vs 3.3–5.1 kHz reference + VAD on 60 s raw (time stations: 1 s tick fold z ≥ 6 or 2 Hz tone line ≥ 3 dB). Per recipe on a 6 s clip (10 s on time stations), with the current rack processed the same way: VAD ×100 (no hint), score() with speech hint, score_music() with music hint, 2·tick_z + 1.5·tone_dB on time stations; AI EAR adds 40·Δ Whisper logprob (±20) when on. Applied only if it beats the current rack by 3 (2 on time stations). Interval 20 s ×2 per empty run to 90 s; 30 s while evidence is present (45 s on a locked time station).",
   "why": [
    [
     "kind=='noise' || kind=='noisy'",
@@ -906,7 +906,7 @@
  "huntapply": {
   "title": "Hunt applies",
   "plain": "If the signal hunt finds a recipe that reveals a station, put it on the live filter rack straight away (AUTO is paused on those modules until the signal comes through properly, then everything returns to AUTO). Off = the hunt only reports what it found.",
-  "tech": "Applies the best recipe when evidence ≥ 0.5 VAD (or ≥ 0.3 with +3 dB modulation) and it beats the previous best; restores AUTO flags when speech share > 25% or the hunt stops."
+  "tech": "Applies a recipe only when it beats the current rack on the same audio (margin 3, or 2 on time stations) and there is evidence (VAD ≥ 0.2, hint score ≥ 5, tick ≥ 6 / tone ≥ 3 dB, or AI EAR +4); restores AUTO flags when speech share > 25% or the hunt stops."
  },
  "logger": {
   "title": "Logged by",
@@ -1113,6 +1113,11 @@
   "plain": "Press this when you can hear that someone is talking, even if you can't make out words or the language, and the SPEECH bar isn't moving. For the next 5 minutes (press again to extend; changing frequency ends it): the rack focuses on the voice band (300–3000 Hz, voice EQ on); noise reduction stops learning the voice as noise; the leveler keeps riding; and the SIGNAL HUNT starts voice-isolation experiments straight away, even if nothing is scheduled. Those experiments skip the music recipes and score on syllable rhythm, since the speech detector is what can't hear it. Press it again while it's lit to cancel. Each press is also saved as a labelled example for the learning model.",
   "tech": "Guide.vad_for_chain: NR sees VAD ≥ 0.3 (no gap-noise learning, min-statistics only); leveler sees program ≥ 0.7. Speech-focus preset applied with AUTO held on highpass/bandpass/nr/eq/hum. Hunter: runs without presence/targets, recipes scored by score() = 100·VAD + 2·Δmod + 30·Δflatness, applied at ≥ 5. TuneSample source 'operator', param hint.speech."
  },
+ "guidemusic": {
+  "title": "I HEAR MUSIC",
+  "plain": "Press this when you can hear music, even faintly, under the noise. Music needs different treatment from a voice: it uses the bass and the top end, holds long notes and has drum hits. For the next 5 minutes (press again to extend; changing frequency ends it): the rack opens to the full program band (80–5000 Hz); noise reduction gets gentler and stops learning held notes as noise, which avoids the 'underwater' sound; the voice presence EQ, AI speech denoiser and line enhancer switch off; the whistle notch ignores held notes and crash repair ignores drum hits; the leveler releases slowly so the music doesn't pump; SELF-TUNE judges the whole band and never narrows it below 3.8 kHz; and the SIGNAL HUNT tries music recipes straight away. It replaces I HEAR SPEECH if that was on. Use BETTER / WORSE to steer it. Each press is also saved as a labelled example for the learning model.",
+  "tech": "Guide.set_hint('music'): MUSIC_FOCUS (HP 80 Hz, BP 80–5000 Hz, NR 0.8 / 10 dB, blanker threshold 11, leveler release 1500 ms, eq/lms/neural off) with AUTO held; vad_for_chain ≥ 0.3 and program ≥ 0.7. SmartRack.program_hint='music': no AUTO eq/neural/lms, het only ≥ 20 dB, blanker only > 8 clicks/s, NR strength ≤ 1.0, band-pass ≥ 4 kHz / ≤ 120 Hz. Tuner: score band 150–4500 Hz, no modulation term, limits bandpass.high ≥ 3800, nr.strength ≤ 1.2, blanker.threshold ≥ 9. Hunter: music recipes only, score_music() = 60·Δflatness + Δmod. TuneSample param hint.music."
+ },
  "guidebetter": {
   "title": "BETTER",
   "plain": "\"That was a move in the right direction.\" The current sound becomes your reference, and SMART EAR keeps going the same way: if the last change raised noise reduction, it tries a bit more next; if it narrowed the band, it narrows a little further (it still checks each step doesn't hurt the meters). After a hunt recipe it keeps refining that recipe. Nothing pauses.",
@@ -1202,5 +1207,60 @@
   "title": "Demo data",
   "plain": "You are looking at the synthetic demo station (UIC, Chicago). Logs, recordings and missions are made up; space weather is a frozen snapshot. Your own data is not touched.",
   "tech": "DXHQ_DATA=data-demo, demo=true: no network refreshes."
+ },
+ "huntexplore": {
+  "title": "Explore",
+  "plain": "On pure static nothing can be measured, so the meters can't tell which filter would help. With EXPLORE on, after about 45 seconds of nothing on a frequency, the hunt puts a new isolation recipe on the live rack every 90 seconds for you to judge by ear. ▲ BETTER keeps it and stops the rotation for 10 minutes, so it refines that one instead. ▼ WORSE undoes it, bans it on this frequency and moves to the next one at once. ⏸ HOLD stops everything. Off = the hunt only changes the rack when its measurements say a recipe is better.",
+  "tech": "Hunter.explore (config smart.hunt_explore). EXPLORE_AFTER 45 s quiet, EXPLORE_EVERY 90 s; KEEP_SECONDS 600 after BETTER on a HUNT journal entry; WORSE sets last_explore = 0. Recipes not yet heard on this frequency first (live_tried), then random variations (_variant). Needs HUNT APPLIES."
+ },
+ "guidenew": {
+  "title": "TRY NEW",
+  "plain": "\"Give me something different.\" Puts a filter setting you haven't heard yet on this frequency on the live rack right now: first the isolation recipes that fit what's playing (speech, music or time station), then random variations of band, noise reduction and the line enhancer once you've heard them all. ▲ BETTER keeps it and refines around it, ▼ WORSE undoes it and bans it. Works even while HOLD is on, and HOLD then keeps it in place.",
+  "tech": "POST /api/smart/guide {try_new: true} → Hunter.try_new('you'): next of _pool() not in live_tried, else _variant(); applied with AUTO held, journalled as 'HUNT (TRY NEW): name' so WORSE undoes and bans it; tuner.kick()."
+ },
+ "guidetime": {
+  "title": "TIME STATION",
+  "plain": "Time-signal stations (WWV and WWVH on 2.5 / 5 / 10 / 15 / 20 / 25 MHz, CHU on 3.33 / 7.85 / 14.67 MHz) send a tick every second, long steady tones (440, 500, 600 Hz) and a voice announcement every minute. This mode switches itself on when you tune one of those frequencies and lasts until you change frequency. It locks on the station's seconds (shown in the line below the buttons), tells WWV from WWVH from CHU, and then the TIME FILTER passes only the tones and ticks (STRICT). For each voice announcement the filter steps aside and the band opens, and stays open while the voice keeps talking. Station IDs (WWV at :00 and :30, WWVH at :29 and :59, CHU every minute) are recorded and transcribed automatically. Press to switch it off on this frequency.",
+  "tech": "guide.set_time / TIME_FOCUS; hunter.timelock (timestation.TimeLock: 1 s fold of the tick band, matched filter per station, robust z ≥ 14 to lock, ≥ 9 to hold; tone schedule from NIST; second numbering from the minute mark and the missing 29 / 59 ticks); dsp.TimeFilter (key timef); voice window from the lock's segment + Silero VAD (held 1.5 s after speech); voicecap.VoiceCapture → Recordings + Whisper with the station's ID wording as initial prompt."
+ },
+ "timelock": {
+  "title": "Time lock",
+  "plain": "LOCKED means DX-HQ has found the station's once-a-second ticks under the noise and knows exactly when each second arrives (\"arrival\": propagation plus your sound card's delay). The percentages say how sure it is which station it is (WWV and WWVH share 5, 10 and 15 MHz; it uses their different tick pitch and their opposite tone schedules). \"PC clock\" appears if your computer's clock is off by whole seconds: the station itself is the reference. The chip shows what the station is sending right now.",
+  "tech": "TimeLock.state: station, conf, tick_z (σ), phase_ms, clock_s / clock_conf, segment. Updated every 2 s on 30 s of raw 16 kHz audio stamped with the engine's sample clock."
+ },
+ "timemode": {
+  "title": "TIME FILTER mode",
+  "plain": "STRICT: only the station's key tone (a filter 8 Hz wide on 440 / 500 / 600 Hz) and the ticks (opened for a few milliseconds each second) pass. Everything else is silent between them, so you hear a clean metronome and tone. EMPHASIS: the same, plus the rest of the audio 20 dB down, so you can still hear the band. FOCUS: no TIME FILTER, just the gentle time-station rack. Voice announcements always pass, with the ticks blanked so they don't chop the words. Without a lock the filter passes everything.",
+  "tech": "TimeFilter.params.mode (config smart.time_mode). Tone: butter(2) band-pass ±4 Hz; ticks: ±150 Hz band-pass × raised-cosine gate (2 ms edges), minute / hour marks full length; voice / ID: 7 ms tick blanking; open when unlocked for > 10 s."
+ },
+ "timecapture": {
+  "title": "CAPTURE VOICE",
+  "plain": "On a time station: records the announcement now playing, or the next one, as a recording in LOG → Recordings, and transcribes it. If the transcript names the station (WWV, Fort Collins, WWVH, Kauai, CHU, Canada) that confirms which station you have. On any other station it saves the last 15 seconds right away.",
+  "tech": "guide.capture_voice → voicecap.save (processed 16 kHz audio from the hunt's 40 s buffer, cut by the engine sample clock + rack latency, normalised) → app registers the Recording → transcribe(initial_prompt=station ID wording, vad=False) → timestation.matches_id → TimeLock.confirm."
+ },
+ "guidestab": {
+  "title": "STABILIZE",
+  "plain": "Tell the AI: \"the station is shifting, it wasn't your change.\" Nothing is undone or blamed, unlike ▼ WORSE, so the app doesn't learn the wrong lesson from a fade. It immediately tries small re-tunes (band edges, noise reduction, crash repair, line enhancer) and two wider ones, judged against how it sounds now. It aims for clear voice, or for tones and ticks on a time station, or music with the music hint. The winner becomes the new reference, and drift tracking runs faster for 2 minutes. ▲ / ▼ still judge what it picked.",
+  "tech": "guide.stabilize → hunter.stabilize(goal) in a background thread: 4 nudge rounds (_nudges groups) + 2 _variant tries via hunter.compare(goal), margin 3 (time 2), journal source 'YOU: STABILIZE'; then set_anchor. The last journal entry gets station_shift = true."
+ },
+ "guidefaint": {
+  "title": "FAINT SIGNAL",
+  "plain": "Press when you think you hear something, voice or music, but it's too unclear to say which. The hunt listens longer (45 s), finds which parts of the audio band carry station-like rhythm, keeps those and pushes the noise down elsewhere (noise reduction lighter inside that band, stronger outside). It scores each try both as speech and as music, and AI EAR helps if it's on. The hunt line shows where it found energy. On pure static it says so instead of inventing a filter. Lasts 10 minutes; ▲ / ▼ refine what it picks.",
+  "tech": "Hint mode 'faint' (FAINT_FOCUS, 600 s). hunter.locate_bands: 12 third-octave bands 200-3200 Hz, 2-8 Hz envelope modulation vs the 3.3-5.1 kHz reference, threshold 3 × 0.6 dB × √(20/s); candidates band-pass + SpectralNR focus_lo/focus_hi/focus_relief + LMS; score max(speech, music)."
+ },
+ "reacquire": {
+  "title": "RE-ACQUIRE",
+  "plain": "Once reception has been good (your ▲ BETTER, or 30 s of a found station or a time lock), those settings become the anchor. A short burst of static (crashes, a noise surge) is ridden out: crash repair a bit keener and noise reduction a bit stronger, then exactly back when it passes. No experiments run meanwhile and EXPLORE waits. If reception stays below 70% of the anchor for 20 s, it tries small re-tunes around the anchor (up to 4 rounds) and keeps one only if it measures better. If nothing helps, the full hunt takes over.",
+  "tech": "Hunter.reacquire (config smart.reacquire). Quality: SQI (time stations: lock tick_z), EMA. Burst: impulse rate > max(3, 3 × anchor + 1) or noise floor +6 dB. RIDE_MAX 20 s, LOW_FOR 20 s, NUDGE_ROUNDS 4, ROUND_EVERY 10 s, ANCHOR_FRESH 600 s. Ride-through changes are journal-free; nudges are journalled as 'HUNT (RE-ACQUIRE)'."
+ },
+ "drift": {
+  "title": "DRIFT",
+  "plain": "Lets the filters follow slow changes. On AM the station's tones don't move even if the radio drifts, so this mainly follows the things that do: whistles from neighbouring stations (the notch re-centres on small moves) and a slow fade-out over minutes, where it suggests nudging the dial or trying the station's other frequencies. On time stations it measures the tone to 0.05 Hz and would slide the TIME FILTER onto it if it were ever more than 1 Hz off. On AM that reads about 0, which confirms the filter is centred.",
+  "tech": "drift.DriftTracker (config smart.drift): tone_offset_hz (zoomed FFT, parabolic peak, ≥ 10 dB line), slew 0.5 Hz/s (1 Hz/s after STABILIZE) into TimeFilter.tone_shift_hz; SmartRack.het_tol 6 Hz (3 Hz fast, 15 Hz off); fade hint: quality slope < −15 %/min over 2 min with median impulse rate < 2."
+ },
+ "recfilter": {
+  "title": "Recordings filter",
+  "plain": "Narrow the list: by station name; by frequency (each kHz shows the station most often recorded there, e.g. 5000 kHz · WWV Colorado); ⏱ TIME STATIONS for every WWV / WWVH / CHU frequency; automatic 🎙 voice-ID captures vs your own ● REC takes; and free text over station, notes and transcript (all words must match). The filter is remembered.",
+  "tech": "Client-side over /api/recordings. Time-station kHz: 2500, 3330, 5000, 7850, 10000, 14670, 15000, 20000, 25000. Auto captures = notes starting with 'auto '. Saved in localStorage dxhq.recFilter."
  }
 }

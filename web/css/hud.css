@@ -271,7 +271,9 @@ button.lampbtn.on { border-color: var(--grn-dim); color: var(--grn); background:
 .smartear .row { gap: 8px; align-items: center; }
 .smartear b { font-size: 15px; font-weight: 400; }
 .vadbar { flex: 1; height: 6px; border: 1px solid var(--line); background: var(--input-bg); min-width: 40px; }
-.vadbar i { display: block; height: 100%; width: 0; background: var(--grn); transition: width .15s; }
+/* meter bars animate transform (compositor only), never width: width transitions re-laid out the whole page every
+   frame at 10 updates/s and starved the audio thread of CPU */
+.vadbar i { display: block; height: 100%; width: 100%; background: var(--grn); transform-origin: 0 50%; transform: scaleX(0); transition: transform .15s; will-change: transform; }
 .fadewarn { display: none; color: var(--amber); animation: sugg 1.2s ease-in-out infinite; }
 .fadewarn.on { display: inline; }
 .knobprompt:empty { display: none; }
@@ -309,10 +311,10 @@ canvas { display: block; }
 @keyframes sugg { 50% { box-shadow: 0 0 12px color-mix(in srgb, var(--amber) 55%, transparent); } }
 .module .mhead { display: flex; align-items: center; gap: 6px; }
 .module .mname { font-size: 11px; letter-spacing: .12em; color: var(--cyan); flex: 1; }
-.module .led { width: 10px; height: 10px; border-radius: 50%; background: var(--grn-deep); border: 1px solid var(--grn-dim); transition: background .1s, box-shadow .1s; }
+.module .led { width: 10px; height: 10px; border-radius: 50%; background: var(--grn-deep); border: 1px solid var(--grn-dim); }
 .module .mtext { font-size: 10px; color: var(--txt-dim); min-height: 15px; margin: 4px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .module .meter { height: 3px; background: var(--bg2); margin-bottom: 5px; }
-.module .meter i { display: block; height: 100%; width: 0; background: var(--grn); box-shadow: var(--glow-g); transition: width .12s; }
+.module .meter i { display: block; height: 100%; width: 100%; background: var(--grn); box-shadow: var(--glow-g); transform-origin: 0 50%; transform: scaleX(0); transition: transform .12s; will-change: transform; }
 .module .mbtns { display: flex; gap: 4px; }
 .module .mbtns button { flex: 1; padding: 2px 4px; font-size: 10px; }
 .module .sugg { display: none; margin-top: 5px; font-size: 10px; color: var(--amber); cursor: pointer; border: 1px dashed var(--amber-dim); padding: 3px 5px; }
@@ -501,6 +503,16 @@ body.reduced *, body.reduced *::before, body.reduced *::after { animation: none 
 .guide { gap: 6px; align-items: center; flex-wrap: wrap; margin: 3px 0; }
 .guide button { padding: 2px 8px; font-size: 11px; }
 #g-hold.on { background: color-mix(in srgb, var(--amber) 18%, transparent); border-color: var(--a, var(--amber)); color: var(--a, var(--amber)); }
+#g-music.on { background: color-mix(in srgb, var(--mag) 18%, transparent); border-color: var(--mag); color: var(--mag); }
+#g-status { flex-basis: 100%; }
+#g-time.on { background: color-mix(in srgb, var(--grn) 16%, transparent); border-color: var(--g, var(--grn)); color: var(--g, var(--grn)); }
+#g-new { border-style: dashed; }
+#g-faint.on, #g-stab.on, #g-capture.on { background: color-mix(in srgb, var(--cyan) 16%, transparent); border-color: var(--cyan); }
+#g-timebar .tmode { display: inline-flex; gap: 0; }
+#g-timebar .tmode button { padding: 2px 7px; }
+#g-timebar .tmode button.on { background: color-mix(in srgb, var(--grn) 18%, transparent); border-color: var(--grn); color: var(--grn); }
+#g-tlock b.lock { color: var(--grn); }
+#g-tlock b.nolock { color: var(--amber); }
 #g-speech.on { background: color-mix(in srgb, var(--cyan) 18%, transparent); border-color: var(--c, var(--cyan)); color: var(--c, var(--cyan)); }
 .vadbar.you { outline: 1px dashed var(--c, var(--cyan)); outline-offset: 1px; }
 

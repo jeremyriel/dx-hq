@@ -30,6 +30,16 @@ def home() -> tuple[float, float]:
     return float(h["lat"]), float(h["lon"])
 
 
+def r4(x) -> float | None:
+    """Coordinates are kept to 4 decimals (about 11 m), which is what the LOG form's inputs accept."""
+    if x is None or x == "":
+        return None
+    try:
+        return round(float(x), 4)
+    except (TypeError, ValueError):
+        return None
+
+
 def now_utc() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -89,6 +99,7 @@ def sched_dict(r: Schedule, t: datetime | None = None, with_score: bool = True) 
     d = r.model_dump()
     d["on_air"] = schedule_on_air(r.start_utc, r.end_utc, r.days, t)
     d["band"] = band_for(r.freq_khz)
+    d["lat"], d["lon"] = r4(r.lat), r4(r.lon)
     if r.lat is not None:
         hl, ho = home()
         d["distance_km"] = round(haversine_km(hl, ho, r.lat, r.lon))
@@ -571,6 +582,7 @@ def log_add(body: dict):
             sched = s.get(Schedule, int(body["schedule_id"]))
         if sched and lat is None:
             lat, lon = sched.lat, sched.lon
+    lat, lon = r4(lat), r4(lon)
     from .snapshot import capture
     from .audio.tape import CAPTURES, capture_exists
     # reception capture taken on RECEIVE (signal tape, SQI over the window, radio/DSP at that moment)
@@ -752,7 +764,7 @@ def log_update(lid: int, body: dict):
                 e.schedule_id = sched.id
                 for k in ("station", "country", "language", "site", "lat", "lon"):
                     if k not in body:
-                        setattr(e, k, getattr(sched, k))
+                        setattr(e, k, r4(getattr(sched, k)) if k in ("lat", "lon") else getattr(sched, k))
         for k in ("station", "country", "language", "site", "sinpo", "notes", "logger"):
             if k in body:
                 setattr(e, k, str(body[k] or "")[:2000 if k == "notes" else 200])
@@ -769,7 +781,8 @@ def log_update(lid: int, body: dict):
             e.language_heard = str(body["language_heard"] or "")[:80]
         for k in ("lat", "lon", "freq_khz", "sqi"):
             if k in body:
-                setattr(e, k, None if body[k] in (None, "") else float(body[k]))
+                v = None if body[k] in (None, "") else float(body[k])
+                setattr(e, k, r4(v) if k in ("lat", "lon") else v)
         if body.get("ts_utc"):
             e.ts_utc = datetime.fromisoformat(str(body["ts_utc"]).replace("Z", "")).replace(tzinfo=timezone.utc)
         e.band = band_for(float(e.freq_khz))

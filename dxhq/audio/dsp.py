@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import math
+import threading
 import time
 from collections import deque
 from typing import Any
@@ -57,21 +58,54 @@ class Block:
 
 
 class SosFilter:
-    """Stateful second-order-sections filter."""
+    """Stateful second-order-sections filter.
+
+    Thread-safe against retuning: the hunter, SELF-TUNE, YOU GUIDE and API calls change filters from other threads
+    while the DSP thread is filtering. Coefficients and state are swapped together as one tuple, so the audio thread
+    never sees an `sos` with 12 sections next to a `zi` with 11 (that raised "Invalid zi shape" and killed audio)."""
 
     def __init__(self, sos: np.ndarray) -> None:
+        self._st: tuple[np.ndarray, np.ndarray] | None = None
+        self._lock = threading.Lock()
         self.set(sos)
 
+    def __deepcopy__(self, memo):     # hunter / SELF-TUNE copy the live chain: a consistent snapshot, a fresh lock
+        with self._lock:
+            sos, zi = self._st
+        new = SosFilter.__new__(SosFilter)
+        new._lock = threading.Lock()
+        new._st = (sos.copy(), zi.copy())
+        memo[id(self)] = new
+        return new
+
+    def __getstate__(self):           # pickling (hunt worker process): the state, not the lock
+        with self._lock:
+            return {"_st": self._st}
+
+    def __setstate__(self, d):
+        self._st = d["_st"]
+        self._lock = threading.Lock()
+
+    @property
+    def sos(self) -> np.ndarray:
+        return self._st[0]
+
+    @property
+    def zi(self) -> np.ndarray:
+        return self._st[1]
+
     def set(self, sos: np.ndarray) -> None:
-        old = getattr(self, "zi", None)
-        self.sos = np.asarray(sos, dtype=np.float64)
-        zi = np.zeros((self.sos.shape[0], 2))
-        if old is not None and old.shape == zi.shape:
-            zi = old
-        self.zi = zi
+        sos = np.asarray(sos, dtype=np.float64)
+        with self._lock:
+            old = self._st[1] if self._st is not None else None
+            zi = old if old is not None and old.shape == (sos.shape[0], 2) else np.zeros((sos.shape[0], 2))
+            self._st = (sos, zi)
 
     def __call__(self, x: np.ndarray) -> np.ndarray:
-        y, self.zi = signal.sosfilt(self.sos, x, zi=self.zi)
+        with self._lock:
+            sos, zi = self._st
+            y, zo = signal.sosfilt(sos, x, zi=zi)
+            self._st = (sos, zo)
         return y
 
 
@@ -164,6 +198,11 @@ class InputGain(Block):
         return y
 
 
+def protected(f: float, protect, tol: float) -> bool:
+    """True when a notch at f would land on a frequency the program needs (e.g. a time station's 600 Hz tone)."""
+    return any(abs(f - p) <= tol for p in (protect or ()))
+
+
 class ToneClean(Block):
     """DC blocker + narrow notches on steady tones that aren't hum: e.g. the ~1 kHz whine USB audio dongles inject."""
     key, name = "tones", "DC / TONE CLEAN"
@@ -173,6 +212,7 @@ class ToneClean(Block):
         super().__init__(sr)
         self.params = {"freqs": [], "widths": [], "dc": True}
         self.filters: dict[float, SosFilter] = {}
+        self.protect: list[float] = []     # never notch these (time-station tones); set by Chain.set_protect
         self.dc_zi = np.zeros(1)
         self.depth_db = 0.0
 
@@ -188,7 +228,7 @@ class ToneClean(Block):
         new: dict[float, SosFilter] = {}
         widths = self.params["widths"] + [4.0] * len(self.params["freqs"])
         for f, w in zip(self.params["freqs"], widths):
-            if not 40 < f < self.sr / 2 - 50:
+            if not 40 < f < self.sr / 2 - 50 or protected(f, self.protect, 8.0):
                 continue
             b, a = signal.iirnotch(f, f / max(2.0, w), fs=self.sr)
             sos = signal.tf2sos(b, a)
@@ -241,6 +281,7 @@ class HumBuzz(Block):
     def __init__(self, sr: int) -> None:
         super().__init__(sr)
         self.params = {"mains": 60.0, "harmonics": 12, "bw_hz": 3.0, "use": []}
+        self.protect: list[float] = []     # harmonics that sit on a program tone are left alone (600 Hz = 10 × 60)
         self.f = SosFilter(np.zeros((1, 6)))
         self.rebuild()
 
@@ -254,7 +295,8 @@ class HumBuzz(Block):
 
     def harmonic_list(self) -> list[int]:
         n = int(self.params["harmonics"])
-        return [k for k in (self.params["use"] or range(1, n + 1)) if 1 <= k <= 40]
+        return [k for k in (self.params["use"] or range(1, n + 1)) if 1 <= k <= 40
+                and not protected(self.params["mains"] * k, self.protect, 4.0)]
 
     def rebuild(self) -> None:
         sos = []
@@ -309,6 +351,7 @@ class HetNotch(Block):
         super().__init__(sr)
         self.params = {"freqs": [], "q": 30.0}
         self.filters: dict[float, SosFilter] = {}
+        self.protect: list[float] = []
         self.depth_db = 0.0
 
     def set_params(self, **kw):
@@ -321,7 +364,7 @@ class HetNotch(Block):
     def rebuild(self) -> None:
         new: dict[float, SosFilter] = {}
         for f in self.params["freqs"]:
-            if not 50 < f < self.sr / 2 - 50:
+            if not 50 < f < self.sr / 2 - 50 or protected(f, self.protect, f / self.params["q"] + 10):
                 continue
             key = round(f, 1)
             b, a = signal.iirnotch(f, self.params["q"], fs=self.sr)
@@ -489,7 +532,11 @@ class SpectralNR(Block):
 
     def __init__(self, sr: int) -> None:
         super().__init__(sr)
-        self.params = {"strength": 1.0, "max_atten_db": 14.0}
+        # focus band (FAINT SIGNAL): NR is lighter inside focus_lo..focus_hi (doesn't smear a faint program) and
+        # stronger outside it, by `focus_relief` (0 = off, 0.5 = half / one-and-a-half times the strength)
+        self.params = {"strength": 1.0, "max_atten_db": 14.0, "focus_lo": 0.0, "focus_hi": 0.0, "focus_relief": 0.0}
+        self._focus_key = None
+        self._focus_w = None
         self.win = np.sqrt(np.hanning(self.N + 1)[:-1]).astype(np.float64)
         self.inbuf = np.zeros(self.N)
         self.outbuf = np.zeros(self.N)
@@ -512,6 +559,13 @@ class SpectralNR(Block):
         self.gamma_prev = np.ones(nb)
         self.feq: "FadeEQ | None" = None          # fade equaliser shares this STFT
         self.freqs = np.fft.rfftfreq(self.N, 1 / sr)
+        # TIME FILTER hand-off (set by the chain each block): `ref` = the audio before the TIME FILTER, `tmode` =
+        # "gate" (it is passing only tones + ticks: learn the noise from `ref`, leave the clean output alone) or
+        # "voice" (announcement: real speech NR, with the noise learned from the hiss between the ticks just before)
+        self.ref: np.ndarray | None = None
+        self.tmode: str | None = None
+        self.ref_pending = np.zeros(0)
+        self.ref_inbuf = np.zeros(self.N)
 
     @property
     def latency(self) -> int:
@@ -521,10 +575,28 @@ class SpectralNR(Block):
     def learn(self) -> None:
         self.learn_req = True
 
-    def _frame(self, frame: np.ndarray) -> np.ndarray:
+    def _focus_weights(self):
+        p = self.params
+        key = (p.get("focus_lo"), p.get("focus_hi"), p.get("focus_relief"))
+        if key != self._focus_key:
+            self._focus_key = key
+            lo, hi, r = float(key[0] or 0), float(key[1] or 0), float(np.clip(key[2] or 0, 0.0, 0.8))
+            if hi > lo > 0 and r > 0:
+                inside = (self.freqs >= lo) & (self.freqs <= hi)
+                self._focus_w = np.where(inside, 1.0 - r, 1.0 + r)
+            else:
+                self._focus_w = 1.0
+        return self._focus_w
+
+    VOICE_STRENGTH, VOICE_ATTEN_DB = 1.3, 18.0     # time-station announcements: weak speech in full hiss
+
+    def _frame(self, frame: np.ndarray, ref_frame: np.ndarray | None = None) -> np.ndarray:
         X = np.fft.rfft(frame * self.win)
         P = np.abs(X) ** 2
-        self.psmooth = P.copy() if self.frames == 0 else 0.7 * self.psmooth + 0.3 * P
+        # noise is tracked on the reference when the TIME FILTER has gated the signal (its silence between ticks
+        # would otherwise pull the noise estimate to ~0, and NR then did nothing when the announcement came)
+        Pt = np.abs(np.fft.rfft(ref_frame * self.win)) ** 2 if ref_frame is not None else P
+        self.psmooth = Pt.copy() if self.frames == 0 else 0.7 * self.psmooth + 0.3 * Pt
         if self.frames == 0:
             self.minp = self.psmooth / 2.0
         if self.learn_req:
@@ -546,18 +618,26 @@ class SpectralNR(Block):
             self.noise = noise_ms
         self.frames += 1
         g_total = None
-        if self.enabled and self.frames > 10:
-            floor = undb(-self.params["max_atten_db"])
+        tmode = self.tmode if ref_frame is not None else None
+        if tmode == "gate":
+            self.gain[:] = 1.0              # TIME FILTER output is already clean tones + ticks: nothing to remove
+            self.g_prev[:] = 1.0
+            self.gamma_prev = P / (self.noise + EPS)
+        elif self.enabled and self.frames > 10:
+            strength, atten = self.params["strength"], self.params["max_atten_db"]
+            if tmode == "voice":
+                strength, atten = max(strength, self.VOICE_STRENGTH), max(atten, self.VOICE_ATTEN_DB)
+            floor = undb(-atten)
             gamma = P / (self.noise + EPS)                               # a-posteriori SNR
             xi = 0.98 * self.g_prev**2 * self.gamma_prev + 0.02 * np.maximum(gamma - 1.0, 0.0)   # decision-directed a-priori SNR
-            g = xi / (xi + self.params["strength"])
+            g = xi / (xi + strength * self._focus_weights())
             g = np.clip(g, floor, 1.0)
             self.gain = 0.5 * self.gain + 0.5 * g
             self.g_prev, self.gamma_prev = g, gamma
             g_total = self.gain
         else:
             self.gain[:] = 1.0
-        if self.feq is not None and self.feq.enabled and self.frames > 10:
+        if self.feq is not None and self.feq.enabled and self.frames > 10 and tmode is None:
             ge = self.feq.frame_gain(P, self.noise, self.prog_prob, self.freqs)
             g_total = ge if g_total is None else g_total * ge
         if g_total is not None:
@@ -570,13 +650,26 @@ class SpectralNR(Block):
         return np.fft.irfft(Y, self.N) * self.win
 
     def process(self, x):
+        ref = self.ref if self.ref is not None and len(self.ref) == len(x) else None
+        if ref is None:
+            self.ref_pending = np.zeros(0)
+        else:
+            if len(self.ref_pending) != len(self.pending):     # (re)start in step with the signal's hops
+                self.ref_pending = self.pending.copy()
+                self.ref_inbuf = self.inbuf.copy()
+            self.ref_pending = np.concatenate([self.ref_pending, ref])
         self.pending = np.concatenate([self.pending, x])
         out_chunks = [self.out_q]
         while len(self.pending) >= self.H:
             hop = self.pending[: self.H]
             self.pending = self.pending[self.H:]
             self.inbuf = np.concatenate([self.inbuf[self.H:], hop])
-            y = self._frame(self.inbuf)
+            rf = None
+            if ref is not None:
+                self.ref_inbuf = np.concatenate([self.ref_inbuf[self.H:], self.ref_pending[: self.H]])
+                self.ref_pending = self.ref_pending[self.H:]
+                rf = self.ref_inbuf
+            y = self._frame(self.inbuf, rf)
             self.outbuf = np.concatenate([self.outbuf[self.H:], np.zeros(self.H)]) + y
             out_chunks.append(self.outbuf[: self.H].copy())
             self.outbuf[: self.H] = 0  # consumed (kept zero; shifted next time)
@@ -587,6 +680,10 @@ class SpectralNR(Block):
         self.activity = min(1.0, self.atten_db / 12) if self.enabled else 0.0
         vad = "" if self.vad_prob is None else ("  · speech" if self.vad_prob > 0.5 else "  · learning noise (gap)")
         self.text = (f"removing {self.atten_db:.1f} dB hiss{vad}" if self.enabled else "standby (tracking noise)")
+        if ref is not None and self.tmode == "gate":
+            self.text = "TIME FILTER is cleaning: learning the hiss between ticks for the next announcement"
+        elif ref is not None and self.tmode == "voice":
+            self.text = f"announcement: removing {self.atten_db:.1f} dB hiss (learned between the ticks)"
         return res
 
 
@@ -858,6 +955,9 @@ class NeuralNR(Block):
             setattr(new, k, v if k == "sess" else copy.deepcopy(v, memo))
         return new
 
+    def __getstate__(self):           # the ONNX session can't be pickled (the hunt worker skips racks using it)
+        return {**self.__dict__, "sess": None}
+
     @property
     def latency(self) -> int:
         return self.N * 3        # 512 samples @16 kHz = 1536 @48 kHz
@@ -995,10 +1095,148 @@ class Delay:
         return z[: len(x)]
 
 
+class TimeFilter(Block):
+    """TIME FILTER for time-signal stations (WWV / WWVH / CHU), driven by the hunt's TimeLock.
+
+    Knows, sample by sample, what the station is sending (its schedule, shifted by the measured arrival offset):
+      tone minutes  a ±4 Hz band-pass on the scheduled 440 / 500 / 600 Hz tone (≈ +25 dB on the tone vs 2.5 kHz of hiss)
+      ticks         a ±150 Hz band-pass on the tick pitch, gated open only for each tick (2 ms raised-cosine edges):
+                    a clean metronome, nothing in between; minute / hour marks get their full 800 ms (CHU 500 ms)
+      voice / ID    steps aside for the speech chain, but blanks each tick (7 ms) so the clicks don't chop the words
+    STRICT passes only tones + ticks; EMPHASIS adds the rest 20 dB down. Without a lock (or > 10 s after losing it)
+    the block passes everything: a bad lock must never cause silence."""
+    key, name = "timef", "TIME FILTER"
+    EDGE_S = 0.002
+    LOST_S = 10.0
+    # WWV / WWVH stop the tone 10 ms before each tick until 25 ms after it: that 40 ms gap is what makes the tick
+    # sound like a metronome "tock". The ±4 Hz tone filter rings straight through it, so the gap is re-cut here.
+    TONE_GAP = (-0.010, 0.030)
+    TICK_GAIN, TONE_GAIN = 2.0, 0.7     # ticks go out at full modulation, tones at half: keep the tick on top
+
+    def __init__(self, sr: int) -> None:
+        super().__init__(sr)
+        self.params = {"mode": "strict", "station": "", "offset_s": 0.0, "locked": False, "tone_shift_hz": 0.0,
+                       "voice": True, "voice_hold": False}
+        self.t_lock = -1e9
+        self.tone_f: SosFilter | None = None
+        self.tone_hz = 0.0
+        self.tick_f: SosFilter | None = None
+        self.hour_f: SosFilter | None = None
+        self.tick_hz = 0.0
+        self.tick_gd = 0.0
+        self.segment = ""
+        self.rebuild()
+
+    def set_lock(self, station: str | None, offset_s: float, locked: bool) -> None:
+        """Called by the hunt (another thread) every ~2 s: plain attribute writes, read once per block."""
+        self.params["station"] = station or ""
+        self.params["offset_s"] = float(offset_s)
+        self.params["locked"] = bool(locked)
+        if locked:
+            self.t_lock = time.monotonic()
+        self.rebuild()
+
+    def rebuild(self) -> None:
+        from . import timestation as ts
+        st = ts.STATIONS.get(self.params.get("station") or "")
+        if st and st["tick_hz"] != self.tick_hz:
+            self.tick_hz = st["tick_hz"]
+            self.tick_f = SosFilter(signal.butter(2, [self.tick_hz - 150, self.tick_hz + 150], "bandpass",
+                                                  fs=self.sr, output="sos"))
+            self.hour_f = SosFilter(signal.butter(2, [st["hour_hz"] - 150, st["hour_hz"] + 150], "bandpass",
+                                                  fs=self.sr, output="sos"))
+            self.tick_gd = 0.003
+
+    def _tone_filter(self, f: float) -> SosFilter:
+        f = f + float(self.params.get("tone_shift_hz") or 0.0)
+        if self.tone_f is None or abs(f - self.tone_hz) > 0.05:
+            self.tone_hz = f
+            self.tone_f = SosFilter(signal.butter(2, [f - 4.0, f + 4.0], "bandpass", fs=self.sr, output="sos"))
+        return self.tone_f
+
+    def process(self, x, t_start: float | None = None):
+        from . import timestation as ts
+        p = self.params
+        key = p.get("station") or ""
+        st = ts.STATIONS.get(key)
+        fresh = p.get("locked") or (time.monotonic() - self.t_lock) < self.LOST_S
+        if st is None or t_start is None or not fresh or self.tick_f is None:
+            self.activity, self.segment = 0.05, "open"
+            self.text = "open: no time-station lock yet (passes everything)" if st else "open: not a time station"
+            return x
+        n = len(x)
+        sr = self.sr
+        t = (t_start - float(p["offset_s"])) + np.arange(n) / sr          # station time of every sample
+        frac = np.mod(t, 1.0)
+        sec = np.mod(np.floor(t), 60).astype(int)
+        s0, s1 = ts.segment(key, float(t[0])), ts.segment(key, float(t[-1]))
+        if s0 == s1 or (s0["kind"] == s1["kind"] and s0["tone"] == s1["tone"] and sec[0] == sec[-1]):
+            # the common case: the whole 20 ms block is in one segment of one second (no per-sample schedule lookups)
+            kinds_s = np.full(n, s0["kind"], dtype=object)
+            tones_s = np.full(n, float(s0["tone"] or 0.0))
+            kinds = [s0["kind"]]
+            tl = np.full(n, ts.tick_ms(key, int(sec[0])) / 1000.0)
+            has_tick = np.full(n, ts.ticks_here(key, int(sec[0])))
+        else:
+            # a boundary inside the block: segment per millisecond (the schedule changes on ms boundaries)
+            step = max(1, sr // 1000)
+            kinds, tones = [], []
+            for i in range(0, n, step):
+                sg = ts.segment(key, float(t[i]))
+                kinds.append(sg["kind"])
+                tones.append(sg["tone"] or 0.0)
+            kinds_s = np.repeat(np.array(kinds, dtype=object), step)[:n]
+            tones_s = np.repeat(np.array(tones), step)[:n]
+            tl = np.array([ts.tick_ms(key, int(x)) for x in sec[::step]]).repeat(step)[:n] / 1000.0
+            has_tick = np.array([ts.ticks_here(key, int(x)) for x in sec[::step]]).repeat(step)[:n]
+        # tick gate: open from just before each tick to its end + the band-pass delay
+        is_mark = (kinds_s == "minute_mark") | (kinds_s == "hour_mark")
+        tl = np.where(is_mark, st["mark_ms"] / 1000.0, tl)
+        has_tick = has_tick | is_mark
+        e = self.EDGE_S
+        end = tl + self.tick_gd + 0.004
+        pos = np.where(frac > 1 - e, frac - 1.0, frac)                  # time since tick start, just before = negative
+        up = np.clip((pos + e) / e, 0.0, 1.0)
+        down = np.clip((end + e - pos) / e, 0.0, 1.0)
+        gate = 0.5 - 0.5 * np.cos(np.pi * np.minimum(up, down))
+        gate = np.where(has_tick, gate, 0.0)
+        voice = (kinds_s == "voice") | (kinds_s == "id")
+        if p.get("voice_hold"):                 # YOU GUIDE holds the voice window open (speech still running)
+            voice = np.ones(n, dtype=bool)
+        y_tick = self.tick_f(x)
+        y_hour = self.hour_f(x) if (kinds_s == "hour_mark").any() else np.zeros(n)
+        ticks = np.where(kinds_s == "hour_mark", y_hour, y_tick) * gate
+        f_now = float(tones_s[tones_s > 0][0]) if (tones_s > 0).any() else 0.0
+        if f_now:
+            g0, g1 = self.TONE_GAP
+            pg = np.where(frac > 1 + g0 - e, frac - 1.0, frac)            # time since tick start, gap-wide wrap
+            gin = np.clip((g0 - pg) / e, 0.0, 1.0) + np.clip((pg - g1) / e, 0.0, 1.0)     # 1 outside the gap
+            tgate = np.where(has_tick, 0.5 - 0.5 * np.cos(np.pi * np.clip(gin, 0.0, 1.0)), 1.0)
+            y_tone = self._tone_filter(f_now)(x) * (tones_s > 0) * tgate * self.TONE_GAIN
+        else:
+            y_tone = np.zeros(n)
+        keep = y_tone + self.TICK_GAIN * ticks
+        if p.get("mode") == "emphasis":
+            keep = keep + 0.1 * x
+        # voice / ID: everything passes except a 7 ms hole at each tick
+        blank_end = tl + 0.004
+        hole = has_tick & ((pos > -0.001) & (pos < np.minimum(blank_end, 0.012)))
+        y_voice = np.where(hole, 0.0, x) if p.get("voice", True) else x
+        y = np.where(voice, y_voice, keep)
+        self.segment = kinds[-1]
+        seg_txt = {"tone": f"TONE {f_now:.0f} Hz + ticks", "ticks": "TICKS only", "voice": "VOICE (ticks blanked)",
+                   "id": "STATION ID (ticks blanked)", "fsk": "TICKS (time code muted)",
+                   "minute_mark": "MINUTE MARK", "hour_mark": "HOUR MARK"}.get(self.segment, self.segment)
+        self.activity = 0.9 if self.segment in ("tone", "ticks", "minute_mark", "hour_mark") else 0.5
+        self.text = (f"{st['name']} · {seg_txt} · {p.get('mode', 'strict').upper()} · arrival "
+                     f"{float(p['offset_s']) % 1 * 1000:.0f} ms" + ("" if p.get("locked") else " (holding lock)"))
+        return y
+
+
 # order in the rack (signal flow)
-RACK_ORDER = [ToneClean, HighPass, HumBuzz, CrashRepair, HetNotch, BandPass, SpectralNR, NeuralNR, FadeEQ,
+RACK_ORDER = [ToneClean, HighPass, HumBuzz, CrashRepair, HetNotch, BandPass, TimeFilter, SpectralNR, NeuralNR, FadeEQ,
               LMSEnhancer, SmartLeveler, Compressor, VoiceEQ, SoftLimiter]
-PRE_KEYS = ("tones", "highpass", "hum", "blanker", "het", "bandpass")
+PRE_KEYS = ("tones", "highpass", "hum", "blanker", "het", "bandpass", "timef")
 POST_KEYS = ("lms", "agc", "comp", "eq", "limiter")
 
 
@@ -1031,6 +1269,40 @@ class Chain:
         self.rms_raw = 1e-3
         self.rms_proc = 1e-3
         self.match_gain = 1.0
+        self.block_ms: dict[str, float] = {}
+        # sample-clock time (epoch s) of the next block's first sample: set by the engine each block (or once by an
+        # offline user such as the hunt), advanced here; the TIME FILTER schedules ticks / tones from it
+        self.t_next: float | None = None
+
+    def set_protect(self, freqs) -> None:
+        """Frequencies that are program, not interference (a time station's 440/500/600/1000/1200 Hz tones): the
+        hum, tone-clean and whistle notches skip them whoever sets those notches (AUTO, the hunt, a recipe)."""
+        fs = sorted(float(f) for f in (freqs or ()))
+        for k in ("tones", "hum", "het"):
+            b = self.blocks[k]
+            if getattr(b, "protect", None) != fs:
+                b.protect = fs
+                b.rebuild()
+
+    @property
+    def protect(self) -> list[float]:
+        return list(self.blocks["hum"].protect)
+
+    def _run(self, key: str, y: np.ndarray) -> np.ndarray:
+        b = self.blocks[key]
+        if not b.enabled:
+            b.activity, b.text = 0.0, "off"
+            self.block_ms.pop(key, None)
+            return y
+        t0 = time.perf_counter()
+        y = b.process(y, self.t_next) if key == "timef" else b.process(y)
+        self._time(key, t0)
+        return y
+
+    def _time(self, key: str, t0: float) -> None:
+        """Per-block cost (ms, smoothed) for /api/smart performance.blocks_ms: shows what eats the audio CPU."""
+        ms = (time.perf_counter() - t0) * 1000
+        self.block_ms[key] = 0.97 * self.block_ms.get(key, ms) + 0.03 * ms
 
     def latency(self) -> int:
         """Total processed-path delay (samples); the RAW path is delayed by the same amount for glitch-free A/B."""
@@ -1056,13 +1328,21 @@ class Chain:
         lev.vad_prob = prog                                               # type: ignore[attr-defined]
         lev.lookahead = int(self.lookahead_ms * self.sr / 1000) if self.lookahead_on else 0   # type: ignore[attr-defined]
         for key in PRE_KEYS:
-            b = self.blocks[key]
-            if b.enabled:
-                y = b.process(y)
-            else:
-                b.activity, b.text = 0.0, "off"
-        self.pre_nr = y                 # cleaned of buzz / clicks / out-of-band hiss: what the speech detector listens to
+            if key == "timef":
+                # cleaned of buzz / clicks / out-of-band hiss: what the speech detector listens to. Taken before the
+                # TIME FILTER, whose STRICT gate would hide the announcements the detector has to hear
+                self.pre_nr = y
+            y = self._run(key, y)
+        tf = self.blocks["timef"]
+        seg = getattr(tf, "segment", "") if tf.enabled else ""
+        if seg and seg != "open":       # TIME FILTER working: NR learns the noise from the audio before it
+            self.nr.ref = self.pre_nr
+            self.nr.tmode = "voice" if seg in ("voice", "id") or tf.params.get("voice_hold") else "gate"
+        else:
+            self.nr.ref, self.nr.tmode = None, None
+        t0 = time.perf_counter()
         y = self.nr.process(y)          # always runs (latency constant); hosts the FADE EQUALIZER
+        self._time("nr", t0)
         fe = self.blocks["fadeeq"]
         if not fe.enabled:
             fe.activity, fe.text = 0.0, "off"
@@ -1079,11 +1359,7 @@ class Chain:
                                 else "off · model ready" if self._neural_avail_t[1] and not self.neural.load_error
                                 else self.neural.load_error or "off · model not downloaded")
         for key in POST_KEYS:
-            b = self.blocks[key]
-            if b.enabled:
-                y = b.process(y)
-            else:
-                b.activity, b.text = 0.0, "off"
+            y = self._run(key, y)
         y = np.clip(y, -1.0, 1.0)
         lat = self.latency()
         if lat != self._lat:                      # a latency-changing block was toggled: re-align RAW
@@ -1107,6 +1383,8 @@ class Chain:
             ramp = np.clip(ramp, 0.0, 1.0)
             out = ramp * raw_out + (1 - ramp) * y
             self.mix = float(ramp[-1])
+        if self.t_next is not None:
+            self.t_next += len(x) / self.sr
         return np.clip(out, -1.0, 1.0), raw, y
 
     def status(self) -> list[dict]:

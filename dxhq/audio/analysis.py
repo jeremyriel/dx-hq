@@ -125,6 +125,9 @@ class Analyzer:
         self.lines = LineDetector(sr) if lines else None
         self.lvl_vad: deque[tuple[float, float]] = deque(maxlen=150)   # (speech-band level, vad) 15 s
         self.speech_spec: np.ndarray | None = None
+        self.gap_spec: np.ndarray | None = None    # spectrum between words (speech detector < 0.2): noise + static only
+        self.speech_n = 0
+        self.gap_n = 0
         self.blk_env: deque[float] = deque(maxlen=200)                 # 20 ms block RMS, 4 s (modulation)
         self.env1s: deque[float] = deque(maxlen=180)                   # 1 s speech-band level, 3 min
         self.tilt_hist: deque[float] = deque(maxlen=50)
@@ -263,6 +266,10 @@ class Analyzer:
         fade_db = float(np.std(self.env_db)) if len(self.env_db) > 10 else 0.0
         if vad is None or vad > 0.5:     # spectrum of the program only (for the band-pass edges)
             self.speech_spec = Pdb.copy() if self.speech_spec is None else 0.98 * self.speech_spec + 0.02 * Pdb
+            self.speech_n += vad is not None
+        elif vad < 0.2:
+            self.gap_spec = Pdb.copy() if self.gap_spec is None else 0.98 * self.gap_spec + 0.02 * Pdb
+            self.gap_n += 1
         bw_lo, bw_hi = self._program_bw()   # (low edge, high edge) of the station's audio
         tilt = float(np.mean(Pdb[self._band(2000, 3500)]) - np.mean(Pdb[self._band(300, 1200)]))
         low_db = float(np.mean(Pdb[self._band(150, 300)]) - np.mean(Pdb[self._band(300, 1000)]))
@@ -472,7 +479,26 @@ class Analyzer:
             return 300, 3400
         hi = int(np.clip(above[int(len(above) * 0.97)] * self.df, 2200, 5500))
         lo = int(np.clip(above[int(len(above) * 0.02)] * self.df, 100, 400))
+        hv = self._voice_top()
+        if hv is not None:
+            hi = min(hi, hv)
         return lo, hi
+
+    def _voice_top(self) -> int | None:
+        """Top of the VOICE from speech-vs-gap contrast: static and hiss are there between the words too, so they
+        cancel; only what the voice adds stands out. The floor method alone counted 3-5 kHz static as program on
+        radios whose audio rolls off above ~5 kHz (its 6-8 kHz hiss reference was quieter than the static).
+        None until ~5 s of speech and of gaps have been heard (speech stations only)."""
+        if self.speech_spec is None or self.gap_spec is None or self.speech_n < 50 or self.gap_n < 50:
+            return None
+        k = max(1, int(150 / self.df))                      # smooth over ~150 Hz (single bins are noisy)
+        d = np.convolve(self.speech_spec - self.gap_spec, np.ones(k) / k, mode="same")
+        top = int(5500 / self.df)
+        idx = np.where(d[: top] > 6.0)[0]                 # voice ≥ 3× the gap level: cutting above costs more static than voice
+        idx = idx[idx * self.df >= 300]
+        if len(idx) < 5:
+            return None
+        return int(np.clip(idx[int(len(idx) * 0.97)] * self.df, 2200, 5500))
 
     def _classify(self, flat: float, snr: float, rms_db: float, speech_frac: float | None = None) -> str:
         if rms_db < -75:

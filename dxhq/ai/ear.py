@@ -89,6 +89,20 @@ class AiEar:
         return {"text": text, "logprob": round(lp, 3), "no_speech": round(ns, 2), "lang": info.language,
                 "reliable": reliable, "dropped": len(segs) - len(good)}
 
+    def judge(self, x: np.ndarray, sr: int) -> dict | None:
+        """The SIGNAL HUNT asks: how sure is Whisper of words in this processed clip? Used to compare a hunt
+        recipe with the current rack when there's a hint of a station. Needs AI EAR switched on."""
+        if not self.enabled:
+            return None
+        try:
+            r = self._score(np.asarray(x, dtype=np.float32), sr)
+        except Exception as e:  # noqa: BLE001
+            self.status = f"error: {str(e)[:120]}"
+            return None
+        self.judged = getattr(self, "judged", 0) + 1
+        self.status = f"judged {self.judged} hunt recipe(s); waiting for speech for the live check"
+        return r
+
     def _loop(self) -> None:
         while not self.stop_ev.wait(self.PERIOD):
             if not self.enabled:

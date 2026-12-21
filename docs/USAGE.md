@@ -90,6 +90,7 @@ The SMART EAR buttons give you direct feedback:
 | Button | What it does |
 |---|---|
 | **🗣 I HEAR SPEECH** | Tells DX-HQ there's a voice in there, even if it's buried |
+| **♪ I HEAR MUSIC** | Tells DX-HQ it's music: the rack opens to the full band, noise reduction gets gentler, and voice-only processing switches off |
 | **▲ BETTER** | Marks the current settings as good |
 | **▼ WORSE** | Undoes the last automatic change, or tries something new |
 | **⏸ HOLD** | Freezes the automatic adjustments |

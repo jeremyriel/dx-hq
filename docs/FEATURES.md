@@ -29,7 +29,7 @@ Every page, panel and automatic behaviour, with screenshots from the demo statio
 | Panel | What it shows |
 |---|---|
 | **SIGNAL QUALITY** | HEARD QUALITY gauge (0–100), trend (▲ improving / — steady — / ▼ worsening) and a 60 s sparkline. Metrics: SNR, noise, flatness (hiss), hum, clicks/s, fade depth, content, program bandwidth, whistles |
-| **SMART EAR** | RADIO SQI → HEARD SQI (is the rack helping?), the speech detector bar, fade cycle length and ⚠ FADE INCOMING. The YOU GUIDE buttons (🗣 I HEAR SPEECH, ▲ BETTER, ▼ WORSE, ⏸ HOLD), the last SELF-TUNE test, SIGNAL HUNT status and the AI EAR verdict |
+| **SMART EAR** | RADIO SQI → HEARD SQI (is the rack helping?), the speech detector bar, fade cycle length and ⚠ FADE INCOMING. The YOU GUIDE buttons (🗣 I HEAR SPEECH, ♪ I HEAR MUSIC, ▲ BETTER, ▼ WORSE, ⏸ HOLD), the last SELF-TUNE test, SIGNAL HUNT status and the AI EAR verdict |
 | **YOUR RADIO — CONTROLS** | Built from SYSTEM → RADIO & CONTROLS: knobs as sliders on your radio's own scale, switches as segmented buttons, heading and ↻ ROTATE SWEEP for MW ferrite radios. Dimmed controls are saved with logs but never suggested. "Did you just turn …?" prompts appear here |
 | **COACH** | Up to four steady tips (judged over 45 s, shown only when they hold up, kept at least a minute), alerts on big SQI swings, AI READ, the A/B TEST and the rotate sweep with a polar plot |
 
