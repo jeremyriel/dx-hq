@@ -809,8 +809,8 @@
  },
  "mod-nr": {
   "title": "Spectral noise reduction",
-  "plain": "Lowers background hiss between and under words. It listens to the gaps between words (the speech detector tells it when) to learn what the noise sounds like right now, and it follows the hiss as it rises and falls with shortwave fading. Too much makes voices sound 'underwater', so it's capped; SELF-TUNE finds the right strength.",
-  "tech": "1024-pt STFT; noise = VAD-gated recursive average (τ≈1 s) capped at 3× the minimum-statistics estimate; decision-directed a-priori SNR (Ephraim–Malah, α=0.98), gain ξ/(ξ+strength) floored at −max_atten dB, light temporal smoothing.",
+  "plain": "Lowers background hiss between and under words. It listens to the gaps between words (the speech detector tells it when) to learn what the noise sounds like right now, and it follows the hiss as it rises and falls with shortwave fading. Too much makes voices sound 'underwater', so it's capped; SELF-TUNE finds the right strength. HARMONIC COMB (comb db): while the pitch tracker hears a voice, the static between the voice's harmonics, where no voice lives, is pushed down a further few dB; reduced over music, off on s/t/f sounds. NR is also lighter where the voice stands above the pauses and harder where only static lives.",
+  "tech": "2048-pt STFT, hop 1024 (23 Hz bins); noise = VAD-gated recursive average (τ≈1 s) capped at 3× the minimum-statistics estimate (bias 2.0); decision-directed a-priori SNR (Ephraim–Malah, α=0.98), gain ξ/(ξ+strength·w) floored at −max_atten dB; w = FAINT focus × speech-vs-pause shape (0.7…1.3, every 10 s). Comb: pitch refined ±4 % on the frame, Gaussian lobes σ = max(25 Hz, 1.8 % f) at k·F0 up to 3 kHz, depth comb_db × tracker confidence × (1 − 0.7 music).",
   "why": [
    [
     "flatness>0.25",
@@ -864,8 +864,8 @@
  },
  "mod-agc": {
   "title": "Smart leveler",
-  "plain": "Evens out fading without the usual side effect. Your radio already evens out the signal itself, so on a fade it's the hiss that comes up. A normal AGC would also turn up the pauses between words, which are pure noise. This one only turns up while someone is talking (or music is playing), holds still in pauses and deep fades, and with LOOKAHEAD it sees loud bursts coming and turns down before you hear them.",
-  "tech": "1 ms RMS follower on the undelayed signal; gain applied to the lookahead-delayed audio. Up-ramp only while VAD/program > 0.35 and block level > 2× the 3 s floor (otherwise hold, may still reduce). Up-rate 3000/release_ms dB/s; release auto-set from the measured fade period.",
+  "plain": "Evens out fading without the usual side effect. Your radio already evens out the signal itself, so on a fade it's the hiss that comes up. A normal AGC would also turn up the pauses between words, which are pure noise. This one only turns up while someone is talking (or music is playing), holds still in pauses and deep fades, and with LOOKAHEAD it sees loud bursts coming and turns down before you hear them. PAUSE SUPPRESSION (gap db): while a station is talking, the static in the pauses between words and phrases is pushed down; it lifts again before the next word starts (the lookahead sees it coming). Gentler when the voice is so faint the detectors miss words; off for music and time stations.",
+  "tech": "1 ms RMS follower on the undelayed signal; gain applied to the lookahead-delayed audio. Up-ramp only while VAD/program > 0.35 and block level > 2× the 3 s floor (otherwise hold, may still reduce). Up-rate 3000/release_ms dB/s; release auto-set from the measured fade period. Pause suppression: pause = no voice (raw Silero or pitch tracker ≥ 0.35) from 60 ms before to 100 ms after the delayed audio; down over 60 ms, up within one block; depth gap_db × clip(voice coverage / 30 %, 0.3, 1); needs ≥ 120 ms lookahead.",
   "why": [
    [
     "fade_db>3",
@@ -1252,6 +1252,11 @@
   "title": "RE-ACQUIRE",
   "plain": "Once reception has been good (your ▲ BETTER, or 30 s of a found station or a time lock), those settings become the anchor. A short burst of static (crashes, a noise surge) is ridden out: crash repair a bit keener and noise reduction a bit stronger, then exactly back when it passes. No experiments run meanwhile and EXPLORE waits. If reception stays below 70% of the anchor for 20 s, it tries small re-tunes around the anchor (up to 4 rounds) and keeps one only if it measures better. If nothing helps, the full hunt takes over.",
   "tech": "Hunter.reacquire (config smart.reacquire). Quality: SQI (time stations: lock tick_z), EMA. Burst: impulse rate > max(3, 3 × anchor + 1) or noise floor +6 dB. RIDE_MAX 20 s, LOW_FOR 20 s, NUDGE_ROUNDS 4, ROUND_EVERY 10 s, ANCHOR_FRESH 600 s. Ride-through changes are journal-free; nudges are journalled as 'HUNT (RE-ACQUIRE)'."
+ },
+ "memory": {
+  "title": "STATION MEMORY",
+  "plain": "Every frequency you listen to remembers the filter settings that worked there. Type that frequency again and the rack starts from them, then the hunt, SELF-TUNE and AUTO keep optimising for the speech or music (or, on time stations, the tones and ticks) from that point. It remembers the sound you approved with BETTER; otherwise the best-sounding settings of the visit; otherwise the last ones. ▼ WORSE right after a restore undoes it and forgets it.",
+  "tech": "dxhq/audio/memory.py, data/station_memory.json (config smart.memory). Key: frequency to 0.1 kHz, matched within 0.5 kHz. Visit saved after 30 s (not in RAW), every 60 s and on leaving. Quality: heard SQI (time stations: tick lock z), EMA, counted once a rack has been unchanged 10 s. Restore ~3 s after the retune (after the guide clears the old hint / turns TIME STATION on), journalled as 'MEMORY: …' via Hunter._apply; TIME FILTER block left to the guide; HOLD blocks it; band-wide LEARN start settings are skipped when a memory exists."
  },
  "drift": {
   "title": "DRIFT",

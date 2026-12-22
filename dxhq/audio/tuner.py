@@ -30,6 +30,10 @@ KNOBS = [
     ("fadeeq", "depth_db", 2.0, 0.0, 10.0, False),
     ("nr", "max_atten_db", 3.0, 6.0, 24.0, False),
     ("blanker", "threshold", 1.5, 5.0, 14.0, False),
+    # SPEECH PATTERN isolation: more always "measures" cleaner, so the range is capped (moderate) and ▼ WORSE is
+    # the brake (it bans that direction for a while)
+    ("nr", "comb_db", 2.0, 0.0, 10.0, False),
+    ("agc", "gap_db", 2.0, 0.0, 10.0, False),
 ]
 
 
@@ -190,17 +194,26 @@ class Tuner:
         snapshot.input.auto = False
         B = eng.BLOCK
         results = {}
+        # SPEECH PATTERN: the raw input's pitch track over this clip; each candidate is also judged by how far the
+        # voice's harmonics stand above the noise between them in its output (can't be faked: pitch from the input)
+        trk = speech = None
+        if getattr(eng, "voicing_on", False) and not timem:
+            from .voicing import recent_blocks, recent_track
+            trk = recent_track(eng.voicing, len(x) / eng.sr)
+            speech = recent_blocks(eng.voicing, len(items))
         for v in cands:
             ch = copy.deepcopy(snapshot)
             ch.blocks[blk].set_params(**{prm: v})
             # judged in the hunt's worker process (the live audio never waits on it), else here
-            done = offline.run_chain(ch, [xb for xb, _ in items], [None if vb < 0 else vb for _, vb in items])
+            done = offline.run_chain(ch, [xb for xb, _ in items], [None if vb < 0 else vb for _, vb in items], speech)
             if done is not None:
                 y, lat = done
             else:
                 outs = []
                 for i, (xb, vb) in enumerate(items):
                     ch.vad_prob = None if vb < 0 else vb
+                    if speech is not None:
+                        ch.nr.f0, ch.nr.vconf = speech[i]
                     outs.append(ch.process(xb)[2])
                     if i % 8 == 7:
                         time.sleep(0.002)        # yield the CPU / GIL so the live audio thread is never starved
@@ -209,11 +222,18 @@ class Tuner:
             y = y[lat:]
             vv = np.repeat(vads, 1)[: len(y) // B]
             results[v] = score_audio(y, vv, eng.sr, B, band=TIME_BAND if timem else MUSIC_BAND if music else (300.0, 3000.0))
+            if trk is not None:
+                from .voicing import harmonic_contrast
+                results[v]["harm"] = harmonic_contrast(y, eng.sr, trk, end_offset_s=lat / eng.sr)
         base = results[base_v]
 
         def total(r):
             loss = max(0.0, base["speech"] - r["speech"] - 1.0)
-            return r["snr"] + (0.0 if music or timem else 0.5) * r["mod"] - 1.0 * loss
+            t = r["snr"] + (0.0 if music or timem else 0.5) * r["mod"] - 1.0 * loss
+            hc, hb = r.get("harm"), base.get("harm")
+            if hc is not None and hb is not None:      # harmonics clearer: better; harmonics buried: the voice is eaten
+                t += 0.5 * (hc - hb) - 1.0 * max(0.0, hb - hc - 1.0)
+            return t
 
         scores = {v: total(r) for v, r in results.items()}
         best = max(scores, key=scores.get)

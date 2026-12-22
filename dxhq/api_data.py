@@ -545,14 +545,41 @@ def log_snapshot(lid: int):
         return json.loads(e.conditions_json or "{}")
 
 
+def _log_query(q: str) -> list:
+    """Logbook search terms, all of which must match. A number is a frequency: "5000", "5000khz", "5000 kHz",
+    "9.42 MHz" / "9.42mhz" (whole kHz match within ±0.5 kHz, decimals like 9420.5 within ±0.05). Words match station,
+    country, language, notes, QTH / site or logger. "WWV 5000" = WWV logged on 5000 kHz."""
+    import re
+    toks = q.replace(",", " ").split()
+    out, i = [], 0
+    while i < len(toks):
+        t = toks[i].lower()
+        m = re.fullmatch(r"(\d+(?:\.\d+)?)(khz|mhz|k|m)?", t)
+        if m:
+            v = float(m.group(1))
+            unit = m.group(2) or (toks[i + 1].lower() if i + 1 < len(toks) and toks[i + 1].lower() in ("khz", "mhz") else "")
+            if unit and not m.group(2):
+                i += 1                                   # "5000 kHz": the unit was its own word
+            mhz = unit.startswith("m") or (not unit and "." in m.group(1) and v < 31)
+            tol = 0.05 if ("." in m.group(1) and not mhz) else 0.5   # "9420.5" exact; "9.42 MHz" = 9420 ± 0.5
+            if mhz:
+                v *= 1000.0                              # (a bare "9.42" is MHz too: no SW/MW channel is < 31 kHz)
+            out.append((LogEntry.freq_khz >= v - tol) & (LogEntry.freq_khz <= v + tol))
+        else:
+            like = f"%{toks[i]}%"
+            cols = [getattr(LogEntry, c) for c in ("station", "country", "language", "notes", "qth", "site", "logger")
+                    if hasattr(LogEntry, c)]
+            out.append(or_(*[c.ilike(like) for c in cols]))
+        i += 1
+    return out
+
+
 @router.get("/log")
 def log_list(q: str = "", band: str = "", limit: int = 2000, logger: str = ""):
     with session() as s:
         st = select(LogEntry).order_by(LogEntry.ts_utc.desc())
-        if q:
-            like = f"%{q}%"
-            st = st.where(or_(LogEntry.station.ilike(like), LogEntry.country.ilike(like), LogEntry.notes.ilike(like),
-                              LogEntry.logger.ilike(like)))
+        for cond in _log_query(q):
+            st = st.where(cond)
         if logger:
             st = st.where(LogEntry.logger == logger)
         if band:

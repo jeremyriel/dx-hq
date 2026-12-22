@@ -54,8 +54,8 @@ import time
 from collections import deque
 
 # only the settings that experiments / AUTO actually move (self-tracking ones like input gain or hum f0 are excluded)
-WATCH = {"highpass": ("cutoff",), "bandpass": ("low", "high"), "nr": ("strength", "max_atten_db"),
-         "neural": ("mix",), "lms": ("mu", "mix"), "agc": ("release_ms",), "fadeeq": ("depth_db",),
+WATCH = {"highpass": ("cutoff",), "bandpass": ("low", "high"), "nr": ("strength", "max_atten_db", "comb_db"),
+         "neural": ("mix",), "lms": ("mu", "mix"), "agc": ("release_ms", "gap_db"), "fadeeq": ("depth_db",),
          "blanker": ("threshold",), "eq": ("presence_db", "treble_db"), "comp": ("threshold_db", "ratio")}
 NOT_FLAGS = ("input", "limiter")          # always-on / self-levelling blocks: their on/off isn't a "change"
 
@@ -618,6 +618,11 @@ class Guide:
                     if b is not None and k not in self.auto_holds and k not in self.held and k not in eng.hunter.held:
                         self.auto_holds[k] = (b.auto, mono + LOCK_SECONDS)
                         b.auto = False
+            if j["source"].startswith("MEMORY"):     # the remembered rack doesn't suit today: forget it
+                if eng.hunter.memory.forget(eng.hunter.freq):
+                    eng.smart.event(f"MEMORY: forgot the settings remembered for {eng.hunter.freq:g} kHz "
+                                    "(this visit's good settings will be remembered instead)")
+                eng.hunter.release_hold("you said the remembered settings were worse")
             if j["source"].startswith("HUNT"):
                 self.banned_recipes.add(j["source"].split(":", 1)[-1].strip())
                 eng.hunter.best = None

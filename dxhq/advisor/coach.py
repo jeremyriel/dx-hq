@@ -72,6 +72,7 @@ class Coach:
         self.advice: list[dict] = []
         self.alerts: deque[dict] = deque(maxlen=20)
         self.trend = {"label": "steady", "d2": 0.0, "d10": 0.0, "d60": 0.0}
+        self._trend_t = -1e9
         self.exp: dict | None = None          # guided A/B state
         self.sweep: dict | None = None        # ferrite sweep state
         self.last_alert = 0.0
@@ -116,7 +117,9 @@ class Coach:
         with self.lock:
             self.metrics = m
             self.sqi.append((now, m["sqi"]))
-            self._trend(now)
+            if now - self._trend_t >= 1.0:        # 10-40 s averages: once a second is plenty (was every frame)
+                self._trend_t = now
+                self._trend(now)
             self._experiment_tick(now)
             self._sweep_tick(now)
             self._knob_detect(now, m)

@@ -156,6 +156,9 @@ export function newContact(title, sub) {
   const c = $('#contact');
   $('#contact-text').innerHTML = `${fmt.esc(title)}<small>${fmt.esc(sub)}</small>`;
   c.classList.remove('show'); void c.offsetWidth; c.classList.add('show');
+  // Hide on a timer, not via the CSS fade: with REDUCED MOTION the animation never runs and the flash would stay up.
+  clearTimeout(newContact.t);
+  newContact.t = setTimeout(() => c.classList.remove('show'), document.body.classList.contains('reduced') ? 2000 : 2600);
   beep([[660, .07], [990, .07], [1320, .18]]);
 }
 
@@ -280,14 +283,22 @@ const _ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(entries =
     _sizes.set(e.target, b ? { width: b.inlineSize, height: b.blockSize } : { width: e.contentRect.width, height: e.contentRect.height });
   }
 }) : null;
-export function fitCanvas(cv) {
+// CSS size of a canvas from the ResizeObserver cache (no layout read per frame)
+export function cssSize(cv) {
   if (!cv.dataset.fixed) {   // lock CSS height from the height attribute so DPR scaling doesn't grow it
     if (cv.hasAttribute('height') && !cv.style.height) cv.style.height = cv.getAttribute('height') + 'px';
     cv.dataset.fixed = '1';
     if (_ro) _ro.observe(cv);
   }
   let r = _sizes.get(cv);
-  if (!r) { r = cv.getBoundingClientRect(); _sizes.set(cv, { width: r.width, height: r.height }); }
+  if (!r) { r = cv.getBoundingClientRect(); r = { width: r.width, height: r.height || cv.height }; _sizes.set(cv, r); }
+  return r;
+}
+// set innerHTML / textContent only when it changed: rewriting identical text still costs a style + layout pass
+export function setHTML(el, html) { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } }
+export function setText(el, t) { t = String(t); if (el && el._t !== t) { el._t = t; el.textContent = t; } }
+export function fitCanvas(cv) {
+  const r = cssSize(cv);
   const dpr = window.devicePixelRatio || 1;
   const w = Math.max(10, Math.round(r.width * dpr)), h = Math.max(10, Math.round((r.height || cv.height) * dpr));
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }

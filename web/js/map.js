@@ -329,7 +329,7 @@ function startAnim() {
     animId = requestAnimationFrame(step);
     if (!isVisible() || t - last < 50) return;        // ~20 fps is smooth enough and far lighter on the GPU
     last = t;
-    if (document.body.classList.contains('reduced')) return;
+    if (document.body.classList.contains('still')) return;
     if (mode === 'radar') { drawRadar(t); return; }
     const hp = document.getElementById('homepulse');
     if (hp) { const f = ((t - t0) / 1600) % 1; hp.setAttribute('r', 9 + f * 22); hp.setAttribute('opacity', 1 - f); }

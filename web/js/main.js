@@ -127,7 +127,12 @@ async function init() {
   if (cfg.demo) { $('#demo-badge').classList.remove('hidden'); document.title = 'DX-HQ // DEMO STATION'; }
   initTooltips(tips, gloss);
   setTips(localStorage.getItem('dx.tips') !== '0');
-  if (localStorage.getItem('dx.reduced') === '1') document.body.classList.add('reduced');
+  // decorative CSS animation (glows, logo sweep, pulses) is off by default: on RECEIVE it cost ~20% of a CPU core the
+  // audio engine needs on a busy PC. The MAP / PROPAGATION LAB animations only run while their tab is on screen, so
+  // they stay on unless you tick SYSTEM → REDUCED MOTION yourself ('still').
+  const rm = localStorage.getItem('dx.reduced');
+  if (rm !== '0') document.body.classList.add('reduced');
+  if (rm === '1') document.body.classList.add('still');
   fitAppWindow();
   boot();
 

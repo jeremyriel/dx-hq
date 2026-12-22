@@ -50,12 +50,14 @@ def _init_worker() -> None:
         pass
 
 
-def _work(chain, x: np.ndarray, block: int, vads=None) -> tuple[np.ndarray, int, float]:
+def _work(chain, x: np.ndarray, block: int, vads=None, speech=None) -> tuple[np.ndarray, int, float]:
     t0 = time.perf_counter()
     outs = []
     for j, i in enumerate(range(0, len(x), block)):
         if vads is not None:
             chain.vad_prob = vads[j]
+        if speech is not None and j < len(speech):
+            chain.nr.f0, chain.nr.vconf = speech[j]
         outs.append(chain.process(x[i:i + block])[2])
     return np.concatenate(outs), chain.latency(), time.perf_counter() - t0
 
@@ -87,9 +89,11 @@ def usable(chain) -> bool:
     return enabled and _failures < MAX_FAILURES and not (nr is not None and nr.enabled)
 
 
-def run_chain(chain, items: list[np.ndarray], vads: list | None = None) -> tuple[np.ndarray, int] | None:
+def run_chain(chain, items: list[np.ndarray], vads: list | None = None,
+              speech: list | None = None) -> tuple[np.ndarray, int] | None:
     """Process `items` (consecutive audio blocks) through `chain` (a private copy) in the worker process.
-    `vads` optionally sets chain.vad_prob before each block (SELF-TUNE replays the live speech detector).
+    `vads` optionally sets chain.vad_prob before each block (SELF-TUNE replays the live speech detector);
+    `speech` = (pitch, confidence) per block for noise reduction's HARMONIC COMB (the live pitch track).
     Same block size as live, so the result is identical to running it here. None = do it in-process."""
     global _failures
     if not items or not usable(chain):
@@ -98,7 +102,7 @@ def run_chain(chain, items: list[np.ndarray], vads: list | None = None) -> tuple
     if any(len(b) != block for b in items[:-1]):
         return None
     try:
-        fut = _get_pool().submit(_work, chain, np.concatenate(items), block, vads)
+        fut = _get_pool().submit(_work, chain, np.concatenate(items), block, vads, speech)
         y, lat, _ = fut.result(timeout=TIMEOUT_S)
         return y, lat
     except Exception as e:  # noqa: BLE001 - worker trouble never breaks the hunt

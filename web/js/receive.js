@@ -1,4 +1,4 @@
-import { $, $$, api, bandOf, bus, fitCanvas, fmt, modal, post, state, toast, tc, themed, themeWF } from './core.js';
+import { $, $$, api, bandOf, bus, cssSize, fitCanvas, fmt, modal, post, setHTML, setText, state, toast, tc, themed, themeWF } from './core.js';
 import { openPath, showWindow, verdictBadge } from './propwin.js';
 
 // parameter slider specs per module key
@@ -10,11 +10,11 @@ const SPEC = {
   blanker: { threshold: [4, 14, 0.5, 'σ'] },
   het: { q: [10, 80, 1, 'Q'] },
   bandpass: { low: [50, 600, 10, 'Hz'], high: [1800, 6000, 50, 'Hz'] },
-  nr: { strength: [0.2, 2.0, 0.05, ''], max_atten_db: [4, 24, 1, 'dB'] },
+  nr: { strength: [0.2, 2.0, 0.05, ''], max_atten_db: [4, 24, 1, 'dB'], comb_db: [0, 14, 1, 'dB'] },
   neural: { mix: [0, 1, 0.05, ''] },
   fadeeq: { depth_db: [0, 10, 0.5, 'dB'] },
   lms: { mu: [0.005, 0.2, 0.005, ''], mix: [0, 1, 0.05, ''] },
-  agc: { target_db: [-30, -10, 1, 'dB'], max_gain_db: [0, 30, 1, 'dB'], release_ms: [200, 3000, 50, 'ms'] },
+  agc: { target_db: [-30, -10, 1, 'dB'], max_gain_db: [0, 30, 1, 'dB'], release_ms: [200, 3000, 50, 'ms'], gap_db: [0, 14, 1, 'dB'] },
   comp: { threshold_db: [-40, -6, 1, 'dB'], ratio: [1, 10, 0.5, ':1'], makeup_db: [0, 18, 1, 'dB'] },
   eq: { presence_db: [-6, 12, 0.5, 'dB'], presence_hz: [800, 4000, 50, 'Hz'], treble_db: [-15, 6, 0.5, 'dB'] },
   limiter: { ceiling_db: [-6, 0, 0.5, 'dB'] },
@@ -23,6 +23,9 @@ const NO_BULK = new Set(['input', 'limiter']);   // ALL AUTO / ALL OFF leave the
 let built = false;
 let gaugeVal = 0;
 let wfGen = 0;      // bump to reset the waterfall tapes (resize / tab shown)
+const METERS_HZ = 5;  // server UI snapshot rate (dxhq/audio/engine.py AudioEngine.METERS_HZ)
+const WF_DIV = 2;     // waterfalls are drawn at 1/2 CSS resolution (1 row per update) and stretched: ~1/8 the pixels at DPR 1.25
+const WF_PX_PER_S = METERS_HZ * WF_DIV;   // CSS px of waterfall per second
 let radio = null;
 let prof = null;     // the operator's radio profile (which controls exist / may be suggested)
 let radioTimer = null;
@@ -84,9 +87,9 @@ export function init() {
     el.addEventListener('mousemove', ev => {
       const r = el.getBoundingClientRect();
       hover = { x: ev.clientX - r.left, y: ev.clientY - r.top, on };
-      if (lastM) drawOverlays(lastM, 2);
+      if (lastM) drawOverlays(lastM);
     });
-    el.addEventListener('mouseleave', () => { hover = null; if (lastM) drawOverlays(lastM, 2); $('#specread').textContent = 'Hover over the spectrum or waterfall for a readout at any pitch.'; });
+    el.addEventListener('mouseleave', () => { hover = null; if (lastM) drawOverlays(lastM); $('#specread').textContent = 'Hover over the spectrum or waterfall for a readout at any pitch.'; });
   }
   $('#howto').onclick = howToRead;
 }
@@ -211,12 +214,16 @@ function updateRack(rack, suggest) {
     if (on) on.classList.toggle('on', b.enabled);
     d.querySelector('[data-act=auto]')?.classList.toggle('on', b.auto);
     const a = enabled ? b.activity : 0;
-    const led = d.querySelector('.led');
-    led.style.background = a > 0.02 ? `rgba(57,255,143,${0.25 + a * 0.75})` : enabled ? tc('#0f3a22') : tc('#0c1a14');
-    led.style.boxShadow = a > 0.05 ? `0 0 ${4 + a * 10}px rgba(57,255,143,${a})` : 'none';
-    d.querySelector('.meter i').style.transform = `scaleX(${a.toFixed(2)})`;
-    d.querySelector('.mtext').textContent = b.text;
-    d.querySelectorAll('input[data-p]').forEach(inp => {
+    const aq = Math.round(a * 20) / 20;      // 5 % steps: LED / meter restyled only when they visibly change
+    if (d._aq !== aq || d._en !== enabled) {
+      d._aq = aq; d._en = enabled;
+      const led = d.querySelector('.led');
+      led.style.background = aq > 0.02 ? `rgba(57,255,143,${0.25 + aq * 0.75})` : enabled ? tc('#0f3a22') : tc('#0c1a14');
+      led.style.boxShadow = aq > 0.05 ? `0 0 ${4 + aq * 10}px rgba(57,255,143,${aq})` : 'none';
+      d.querySelector('.meter i').style.transform = `scaleX(${aq.toFixed(2)})`;
+    }
+    setText(d.querySelector('.mtext'), b.text);
+    if (d.classList.contains('open')) d.querySelectorAll('input[data-p]').forEach(inp => {   // sliders: only when the panel is open
       if (document.activeElement === inp) return;
       const v = b.params[inp.dataset.p];
       if (v !== undefined && typeof v !== 'object') { inp.value = v; d.querySelector(`[data-v="${inp.dataset.p}"]`).textContent = +(+v).toFixed(2); }
@@ -238,17 +245,17 @@ function onMeters(m) {
   $('#inbar').style.width = lv(m.levels.in_db) + '%';
   $('#inbar').style.background = m.levels.in_db > -3 ? 'var(--red)' : '';
   $('#outbar').style.width = lv(m.levels.out_db) + '%';
-  $('#events').innerHTML = m.smart.events.map(e => `<div><b>${e.ts}</b> ${fmt.esc(e.msg)}</div>`).join('');
+  setHTML($('#events'), m.smart.events.map(e => `<div><b>${e.ts}</b> ${fmt.esc(e.msg)}</div>`).join(''));
   const x = m.metrics || {};
-  $('#m-snr').textContent = fmt.n(x.snr_db, 0);
-  $('#m-noise').textContent = fmt.n(x.noise_db, 0);
-  $('#m-flat').textContent = fmt.n(x.flatness, 2);
-  $('#m-hum').textContent = fmt.n(x.hum_db, 0);
-  $('#m-imp').textContent = fmt.n(x.impulse_rate, 1);
-  $('#m-fade').textContent = fmt.n(x.fade_db, 1);
-  $('#m-kind').textContent = (x.kind || '--').toUpperCase();
-  $('#m-bw').textContent = x.bw_hi ? (x.bw_hi / 1000).toFixed(1) + 'k' : '--';
-  $('#m-het').textContent = x.hets?.length ? x.hets.map(h => (h.f / 1000).toFixed(2)).join(' ') : '0';
+  setText($('#m-snr'), fmt.n(x.snr_db, 0));
+  setText($('#m-noise'), fmt.n(x.noise_db, 0));
+  setText($('#m-flat'), fmt.n(x.flatness, 2));
+  setText($('#m-hum'), fmt.n(x.hum_db, 0));
+  setText($('#m-imp'), fmt.n(x.impulse_rate, 1));
+  setText($('#m-fade'), fmt.n(x.fade_db, 1));
+  setText($('#m-kind'), (x.kind || '--').toUpperCase());
+  setText($('#m-bw'), x.bw_hi ? (x.bw_hi / 1000).toFixed(1) + 'k' : '--');
+  setText($('#m-het'), x.hets?.length ? x.hets.map(h => (h.f / 1000).toFixed(2)).join(' ') : '0');
   drawSpectrum(m);
   const heard = m.heard || {};
   drawGauge(heard.sqi ?? x.sqi ?? 0);
@@ -307,7 +314,7 @@ function renderGuide(g) {
   if (push.length) parts.push(`<span class="g">pushing ${fmt.esc(push.map(([k, d]) => `${k} ${d === 'up' ? '↑' : '↓'}`).join(', '))}</span>`);
   if ((g.avoiding || []).length) parts.push(`<span class="dim" title="${fmt.esc(g.avoiding.join(', '))}">avoiding ${g.avoiding.length} direction(s)</span>`);
   if (g.reference_age_s != null) parts.push(`<span class="dim">reference sound ${g.reference_age_s < 60 ? g.reference_age_s + ' s' : Math.round(g.reference_age_s / 60) + ' min'} old</span>`);
-  $('#g-status').innerHTML = parts.join(' · ');
+  setHTML($('#g-status'), parts.join(' · '));
 }
 function renderTimebar(g) {
   const bar = $('#g-timebar');
@@ -320,16 +327,16 @@ function renderTimebar(g) {
   const segTxt = { tone: `TONE ${seg.tone} Hz`, ticks: 'TICKS', voice: 'VOICE', id: 'STATION ID', fsk: 'TIME CODE',
     minute_mark: 'MINUTE MARK', hour_mark: 'HOUR MARK' }[seg.kind] || '';
   const d = g.drift || {};
-  $('#g-tlock').innerHTML = !L.station ? `<b class="nolock">NO LOCK</b> <span class="dim">${fmt.esc(L.why || 'listening for the seconds ticks…')}</span>`
+  setHTML($('#g-tlock'), !L.station ? `<b class="nolock">NO LOCK</b> <span class="dim">${fmt.esc(L.why || 'listening for the seconds ticks…')}</span>`
     : `<b class="${L.locked ? 'lock' : 'nolock'}">${L.locked ? 'LOCKED' : 'SEARCHING'}</b> ${fmt.esc(L.name || '')}`
       + ` <span class="dim">${fmt.esc(conf)} · ticks ${L.tick_z ?? '--'}σ · arrival ${L.phase_ms ?? '--'} ms`
       + (L.clock_s ? ` · PC clock ${L.clock_s > 0 ? '+' : ''}${L.clock_s} s` : '') + '</span>'
       + (segTxt ? ` · <b class="c">${segTxt}</b>` : '')
-      + (d.tone_offset_hz != null ? ` <span class="dim">· tone ${d.tone_offset_hz >= 0 ? '+' : ''}${d.tone_offset_hz} Hz</span>` : '');
+      + (d.tone_offset_hz != null ? ` <span class="dim">· tone ${d.tone_offset_hz >= 0 ? '+' : ''}${d.tone_offset_hz} Hz</span>` : ''));
   const c = g.last_capture;
-  $('#g-tcap').innerHTML = c ? `last capture ${fmt.esc(c.utc)} UTC ${fmt.esc(c.station || '')}: `
+  setHTML($('#g-tcap'), c ? `last capture ${fmt.esc(c.utc)} UTC ${fmt.esc(c.station || '')}: `
     + (c.text ? `“${fmt.esc(c.text.slice(0, 90))}”` + (c.matched ? ` <b class="g">✓ ${fmt.esc(c.matched)}</b>` : '') : `<span class="dim">${fmt.esc(c.status)}</span>`)
-    : (g.capture_ids ? 'station IDs are recorded and transcribed automatically' : '');
+    : (g.capture_ids ? 'station IDs are recorded and transcribed automatically' : ''));
 }
 async function guide(body) {
   try {
@@ -350,12 +357,22 @@ async function guide(body) {
   } catch (e) { toast('Guide failed: ' + e.message, 'err'); }
 }
 
+// STATION MEMORY: what this frequency starts from
+function memLine(se) {
+  const ms = se.memory && se.memory_state;
+  if (!ms) return '';
+  const r = ms.restored, k = ms.known;
+  if (ms.pending) return '<br><span class="dim">memory:</span> <b class="c">restoring this frequency\'s settings…</b>';
+  if (r) return `<br><span class="dim">memory:</span> <b class="g">started from ${fmt.esc(r.utc)}</b> <span class="dim">(${fmt.esc(r.source || '')}${r.q != null ? ', quality ' + r.q : ''}${r.changes ? '' : ', already set'}) · still optimising</span>`;
+  if (k) return `<br><span class="dim">memory: remembered ${fmt.esc(k.utc)} (${fmt.esc(k.source || '')}, ${k.visits} visit${k.visits === 1 ? '' : 's'})</span>`;
+  return '<br><span class="dim">memory: new frequency; its best settings are remembered after 30 s</span>';
+}
 function renderSmartEar(m, x, heard) {
   const se = m.smartear || {};
   lastSmart = se;
   renderSmart(se);
-  $('#se-radio').textContent = fmt.n(x.sqi, 0);
-  $('#se-heard').textContent = fmt.n(heard.sqi, 0);
+  setText($('#se-radio'), fmt.n(x.sqi, 0));
+  setText($('#se-heard'), fmt.n(heard.sqi, 0));
   const d = (heard.sqi ?? 0) - (x.sqi ?? 0);
   $('#se-heard').className = d > 3 ? 'g' : d < -3 ? 'r' : 'c';
   $('#se-vad').style.transform = `scaleX(${(m.vad ?? 0).toFixed(2)})`;
@@ -363,19 +380,19 @@ function renderSmartEar(m, x, heard) {
     + (se.guide?.speech ? ' · YOU flagged speech: the rack treats it as speech even when the detector cannot hear it' : '')
     + (se.guide?.music ? ' · YOU flagged music: the rack treats it as music (the speech bar stays low on music, which is normal)' : '');
   $('#se-vad').parentElement.classList.toggle('you', !!se.guide?.speech);
-  $('#se-fade').textContent = x.fade_period_s ? `~${Math.round(x.fade_period_s)} s cycles` : '--';
+  setText($('#se-fade'), x.fade_period_s ? `~${Math.round(x.fade_period_s)} s cycles` : '--');
   $('#se-risk').classList.toggle('on', (x.fade_risk || 0) > 0.6);
   const t = se.tuner;
-  $('#se-tuner').innerHTML = !se.self_tune ? 'SELF-TUNE off' : !t ? 'SELF-TUNE: listening (first test after ~8 s of audio)…'
+  setHTML($('#se-tuner'), !se.self_tune ? 'SELF-TUNE off' : !t ? 'SELF-TUNE: listening (first test after ~8 s of audio)…'
     : t.error ? `SELF-TUNE: ${fmt.esc(t.error)}`
     : `SELF-TUNE tried ${fmt.esc(t.block)} ${fmt.esc(t.param.replace(/_/g, ' '))}: ` +
       Object.entries(t.scores).map(([v, s]) => `${(+v).toFixed(2).replace(/\.?0+$/, '')}→${s}`).join(' ') +
-      (t.applied ? ` <b class="g">kept ${(+t.to).toFixed(2).replace(/\.?0+$/, '')}</b>` : ' <span class="dim">(no change)</span>');
+      (t.applied ? ` <b class="g">kept ${(+t.to).toFixed(2).replace(/\.?0+$/, '')}</b>` : ' <span class="dim">(no change)</span>'));
   const hs = se.hunter || {};
   renderGuide(se.guide);
   const hcol = { found: 'g', guided: 'c', hunting: 'a', listening: 'c', waiting: 'dim', idle: 'dim', off: 'dim', error: 'r' }[hs.status] || 'dim';
   const tg = (hs.targets || []).map(t => `${fmt.esc(t.station)} (${t.state})`).join(', ');
-  $('#se-hunt').innerHTML = !se.hunt ? '<span class="dim">SIGNAL HUNT off</span>'
+  setHTML($('#se-hunt'), !se.hunt ? '<span class="dim">SIGNAL HUNT off</span>'
     : `HUNT <b class="${hcol}">${fmt.esc((hs.status || 'idle').toUpperCase())}</b> <span class="dim">· ${fmt.esc(hs.why || '')}</span>`
       + (tg ? `<br><span class="dim">expecting:</span> ${tg}` : '')
       + (['hunting', 'found', 'guided'].includes(hs.status) ? `<br><span class="dim">run ${hs.runs ?? 0} · next test in ${hs.next_in ?? '--'} s</span>` : '')
@@ -385,12 +402,13 @@ function renderSmartEar(m, x, heard) {
       + (se.guide?.faint && se.guide.faint_bands ? `<br><span class="dim">faint signal energy in</span> <b class="c">${(se.guide.faint_bands.active || []).length ? se.guide.faint_bands.lo + '–' + se.guide.faint_bands.hi + ' Hz' : 'nothing found yet, still listening'}</b>` : '')
       + (se.guide?.drift?.hint ? `<br><span class="a">${fmt.esc(se.guide.drift.hint)}</span>` : '')
       + (hs.ai && hs.ai.bonus != null ? `<br><span class="dim">AI EAR judged '${fmt.esc(hs.ai.recipe)}': ${hs.ai.bonus >= 0 ? '+' : ''}${hs.ai.bonus}${hs.ai.text ? ` “${fmt.esc(hs.ai.text.slice(0, 60))}”` : ''}</span>` : '')
-      + (hs.try_knob ? `<br><span class="a">try meanwhile:</span> ${fmt.esc(hs.try_knob)}` : '');
+      + (hs.try_knob ? `<br><span class="a">try meanwhile:</span> ${fmt.esc(hs.try_knob)}` : '')
+      + memLine(se));
   const e = se.ear;
-  $('#se-ear').innerHTML = !se.ai_ear ? '' : e
+  setHTML($('#se-ear'), !se.ai_ear ? '' : e
     ? `AI EAR: <b class="${e.delta > 0.05 ? 'g' : e.delta < -0.05 ? 'r' : 'c'}">${fmt.esc(e.verdict)}</b> <span class="dim">[${fmt.esc(e.lang || '?')}] “${fmt.esc(e.text || '…')}”${e.reliable === false ? ' <span class="a">(uncertain)</span>' : ''}</span>
        <span class="dim">· checked ${Math.round((Date.now() / 1000 - e.ts))} s ago</span>${se.ear_status && !se.ear_status.startsWith('ok') ? `<br><span class="dim">${fmt.esc(se.ear_status)}</span>` : ''}`
-    : `AI EAR: ${fmt.esc(se.ear_status || 'starting')}`;
+    : `AI EAR: ${fmt.esc(se.ear_status || 'starting')}`);
 }
 
 // Spectrum analyser: every trace is measured, not decorative.
@@ -410,31 +428,39 @@ function drawSpectrum(m) {
   const cv = $('#spec');
   const { w, h, ctx, dpr } = fitCanvas(cv);
   const L = 34 * dpr, R = w - 30 * dpr, T = 4 * dpr, B = h - 14 * dpr;
-  ctx.fillStyle = tc('#01060a'); ctx.fillRect(0, 0, w, h);
   const lo = -120, hi = -20;
   const n = spec.length;
   const X = i => L + i / (n - 1) * (R - L);
   const XF = f => L + f / fmax * (R - L);
   const Y = v => B - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (B - T);
   ctx.font = `${9 * dpr}px monospace`;
-  // voice band + grid + axes
-  ctx.fillStyle = 'rgba(57,255,143,0.05)'; ctx.fillRect(XF(300), T, XF(3000) - XF(300), B - T);
-  ctx.strokeStyle = tc('#0d2a36'); ctx.lineWidth = 1; ctx.fillStyle = tc('#3a6878');
-  for (let f = 1000; f < fmax; f += 1000) { const x = XF(f); ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, B); ctx.stroke(); ctx.fillText(`${f / 1000}k`, x - 6 * dpr, h - 3 * dpr); }
-  for (let d = -100; d <= -20; d += 20) { const yy = Y(d); ctx.beginPath(); ctx.moveTo(L, yy); ctx.lineTo(R, yy); ctx.stroke(); ctx.fillText(String(d), 2 * dpr, yy + 3 * dpr); }
-  ctx.fillText('Hz', R + 4 * dpr, h - 3 * dpr);
-  // reference zones: what each part of the audio range means for AM listening
-  for (const [f0, f1, label, c] of ZONES) {
-    if (f0 >= fmax) continue;
-    const x0 = XF(f0), x1 = XF(Math.min(f1, fmax));
-    ctx.strokeStyle = 'rgba(95,139,153,.35)'; ctx.setLineDash([2 * dpr, 4 * dpr]);
-    if (f0 > 0) { ctx.beginPath(); ctx.moveTo(x0, T); ctx.lineTo(x0, B); ctx.stroke(); }
-    ctx.setLineDash([]);
-    ctx.fillStyle = c; ctx.globalAlpha = 0.55;
-    const tw = ctx.measureText(label).width;
-    if (tw < x1 - x0 - 4 * dpr) ctx.fillText(label, (x0 + x1) / 2 - tw / 2, B - 3 * dpr);
-    ctx.globalAlpha = 1;
+  // static background (voice band, grid, axes, zone labels): drawn once per size / theme, then copied
+  const bgSig = [w, h, dpr, fmax, wfGen].join('|');
+  if (!specBg || specBg._sig !== bgSig) {
+    specBg = document.createElement('canvas');
+    specBg.width = w; specBg.height = h; specBg._sig = bgSig;
+    const b = specBg.getContext('2d');
+    b.fillStyle = tc('#01060a'); b.fillRect(0, 0, w, h);
+    b.font = `${9 * dpr}px monospace`;
+    b.fillStyle = 'rgba(57,255,143,0.05)'; b.fillRect(XF(300), T, XF(3000) - XF(300), B - T);
+    b.strokeStyle = tc('#0d2a36'); b.lineWidth = 1; b.fillStyle = tc('#3a6878');
+    for (let f = 1000; f < fmax; f += 1000) { const x = XF(f); b.beginPath(); b.moveTo(x, T); b.lineTo(x, B); b.stroke(); b.fillText(`${f / 1000}k`, x - 6 * dpr, h - 3 * dpr); }
+    for (let d = -100; d <= -20; d += 20) { const yy = Y(d); b.beginPath(); b.moveTo(L, yy); b.lineTo(R, yy); b.stroke(); b.fillText(String(d), 2 * dpr, yy + 3 * dpr); }
+    b.fillText('Hz', R + 4 * dpr, h - 3 * dpr);
+    // reference zones: what each part of the audio range means for AM listening
+    for (const [f0, f1, label, c] of ZONES) {
+      if (f0 >= fmax) continue;
+      const x0 = XF(f0), x1 = XF(Math.min(f1, fmax));
+      b.strokeStyle = 'rgba(95,139,153,.35)'; b.setLineDash([2 * dpr, 4 * dpr]);
+      if (f0 > 0) { b.beginPath(); b.moveTo(x0, T); b.lineTo(x0, B); b.stroke(); }
+      b.setLineDash([]);
+      b.fillStyle = c; b.globalAlpha = 0.55;
+      const tw = b.measureText(label).width;
+      if (tw < x1 - x0 - 4 * dpr) b.fillText(label, (x0 + x1) / 2 - tw / 2, B - 3 * dpr);
+      b.globalAlpha = 1;
+    }
   }
+  ctx.drawImage(specBg, 0, 0);
   // input (filled cyan)
   const grad = ctx.createLinearGradient(0, T, 0, B);
   grad.addColorStop(0, 'rgba(45,226,255,0.35)'); grad.addColorStop(1, 'rgba(45,226,255,0.02)');
@@ -499,42 +525,46 @@ function drawSpectrum(m) {
   }
   if (m.raw_mode) { ctx.fillStyle = tc('#ffb627'); ctx.font = `bold ${11 * dpr}px monospace`; ctx.fillText('RAW — no filtering (green = cyan)', L + 6 * dpr, B - 6 * dpr); }
   // waterfalls: raw (radio in) and cleaned (what you hear), same frequency axis as the spectrum above
-  const rows = 2;   // scroll 2 px per frame (~20 rows/s at 10 Hz updates)
-  scrollWF('#wfall', 'raw', spec, rows);
-  scrollWF('#wfclean', 'clean', out || spec, rows, (m.metrics || {}).kind);
+  scrollWF('#wfall', 'raw', spec);
+  scrollWF('#wfclean', 'clean', out || spec, (m.metrics || {}).kind);
   lastM = m;
-  drawOverlays(m, rows);
+  drawOverlays(m);
 }
 
 export const KIND_COL = themed({ speech: '#39ff8f', music: '#ff4fd8', noisy: '#ffb627', noise: '#3a6878', silence: '#3a6878', unknown: '#1d3440' });
 const wfImgs = {};
-function scrollWF(sel, key, spec, rows, kind) {
+let specBg = null;   // cached static spectrum background
+// Low-cost waterfall: the canvas holds 1/WF_DIV of the CSS pixels and CSS stretches it; one new row per update.
+// (Full-resolution tapes redrawn 10x/s were ~30% of a CPU core in the browser.)
+function scrollWF(sel, key, spec, kind) {
   const wc = $(sel);
-  const W = fitCanvas(wc);
-  const wctx = W.ctx;
+  const r = cssSize(wc);
+  const w = Math.max(32, Math.round(r.width / WF_DIV)), h = Math.max(8, Math.round(r.height / WF_DIV));
+  const wctx = wc._ctx ||= wc.getContext('2d', { willReadFrequently: true });   // CPU canvas: no GPU read-back per row
   let img = wfImgs[key];
-  if (!img || img.width !== W.w || img._gen !== wfGen) {
-    img = wfImgs[key] = wctx.createImageData(W.w, 1);
+  if (wc.width !== w || wc.height !== h || !img || img.width !== w || img._gen !== wfGen) {
+    wc.width = w; wc.height = h;
+    img = wfImgs[key] = wctx.createImageData(w, 1);
     img._gen = wfGen;
-    wctx.fillStyle = '#000'; wctx.fillRect(0, 0, W.w, W.h);
+    wctx.fillStyle = '#000'; wctx.fillRect(0, 0, w, h);
   }
-  wctx.drawImage(wc, 0, 0, W.w, W.h - rows, 0, rows, W.w, W.h - rows);
+  wctx.drawImage(wc, 0, 0, w, h - 1, 0, 1, w, h - 1);
   const lut = wfLUT(), px = img.data;
-  const wl = 34 * W.dpr, wr = W.w - 30 * W.dpr;
+  const wl = 34 / WF_DIV, wr = w - 30 / WF_DIV;
   const kc = kind ? d3.rgb(KIND_COL[kind] || KIND_COL.unknown) : null;
   const n = spec.length, span = wr - wl;
-  for (let x = 0; x < W.w; x++) {
+  for (let x = 0; x < w; x++) {
     const o = x * 4;
     px[o + 3] = 255;
     if (x < wl || x > wr) {   // margins; the cleaned tape gets a content-type strip just left of the plot
-      const strip = kc && x >= wl - 7 * W.dpr && x < wl - 2 * W.dpr;
+      const strip = kc && x >= wl - 7 / WF_DIV && x < wl - 2 / WF_DIV;
       px[o] = strip ? kc.r : 1; px[o + 1] = strip ? kc.g : 6; px[o + 2] = strip ? kc.b : 10;
       continue;
     }
     const li = lutIndex(spec[Math.min(n - 1, Math.floor((x - wl) / span * n))]) * 3;
     px[o] = lut[li]; px[o + 1] = lut[li + 1]; px[o + 2] = lut[li + 2];
   }
-  for (let r = 0; r < rows; r++) wctx.putImageData(img, 0, r);
+  wctx.putImageData(img, 0, 0);
 }
 
 // ------------------------------------------------------------------ analyzer reference points & explainers
@@ -578,14 +608,14 @@ function scopeGeom(el) {     // must match drawSpectrum / waterfall margins (34 
   return { r, L: 34, R: r.width - 30 };
 }
 
-function drawOverlays(m, rows) {
+function drawOverlays(m) {
   const fmax = m.spec_fmax || 6000;
-  const pxPerSec = (rows || 2) * 10;               // device px per second (2 rows per ~10 Hz update)
-  const W = wfOverlay('#wfov', m, rows, false);
-  const WC = wfOverlay('#wfcov', m, rows, true);
-  // --- spectrum overlay + crosshair readout
-  const S = fitCanvas($('#specov'));
-  S.ctx.clearRect(0, 0, S.w, S.h);
+  const W = wfOverlay('#wfov', m, false);
+  const WC = wfOverlay('#wfcov', m, true);
+  // --- spectrum overlay + crosshair readout (cleared only when there is something to clear)
+  const specov = $('#specov');
+  const S = fitCanvas(specov);
+  if (specov._dirty || hover) { S.ctx.clearRect(0, 0, S.w, S.h); specov._dirty = !!hover; }
   if (!hover) return;
   const gs = scopeGeom($(hover.on === 'spec' ? '#specwrap' : hover.on === 'wf' ? '#wfwrap' : '#wfcwrap'));
   const fx = (hover.x - gs.L) / (gs.R - gs.L);
@@ -600,14 +630,21 @@ function drawOverlays(m, rows) {
     const d = onWF.dpr;
     onWF.ctx.strokeStyle = 'rgba(255,255,255,.5)'; onWF.ctx.beginPath(); onWF.ctx.moveTo(34 * d, hover.y * d); onWF.ctx.lineTo(onWF.w - 30 * d, hover.y * d); onWF.ctx.stroke();
   }
-  readout(m, f, onWF ? hover.y * onWF.dpr / pxPerSec : null);
+  readout(m, f, onWF ? hover.y / WF_PX_PER_S : null);
 }
 
 // waterfall overlay: kHz grid aligned with the spectrum, time scale, loudness colour key;
-// the cleaned tape also brackets where the station's program audio (speech/music) actually sits
-function wfOverlay(sel, m, rows, clean) {
+// the cleaned tape also brackets where the station's program audio (speech/music) actually sits.
+// Redrawn only when something on it changes (size, program band, RAW, hover), not on every update.
+function wfOverlay(sel, m, clean) {
   const fmax = m.spec_fmax || 6000;
-  const W = fitCanvas($(sel));
+  const cv = $(sel);
+  const W = fitCanvas(cv);
+  const mt0 = m.metrics || {};
+  const sig = hover ? 'hover' : [W.w, W.h, fmax, wfGen, clean && m.raw_mode,
+    clean && mt0.kind, clean && Math.round((mt0.bw_lo || 0) / 100), clean && Math.round((mt0.bw_hi || 0) / 100)].join('|');
+  if (!hover && cv._sig === sig) return W;
+  cv._sig = sig;
   const c = W.ctx, d = W.dpr;
   c.clearRect(0, 0, W.w, W.h);
   const L = 34 * d, R = W.w - 30 * d;
@@ -618,9 +655,10 @@ function wfOverlay(sel, m, rows, clean) {
     c.setLineDash([2 * d, 3 * d]); c.beginPath(); c.moveTo(x, 0); c.lineTo(x, W.h); c.stroke(); c.setLineDash([]);
     c.fillText(`${f / 1000}k`, x + 2 * d, W.h - 3 * d);
   }
-  const pxPerSec = (rows || 2) * 10;               // device px per second (2 rows per ~10 Hz update)
+  const pxPerSec = WF_PX_PER_S * d;                // device px per second on the overlay
+  const step = Math.max(1, Math.ceil(12 * d / pxPerSec));   // keep second labels at least ~12 px apart
   c.fillStyle = tc('#5f8b99'); c.fillText('NOW', 3 * d, 9 * d);
-  for (let s = 1; s * pxPerSec < W.h - 6 * d; s++) {
+  for (let s = step; s * pxPerSec < W.h - 6 * d; s += step) {
     const y = s * pxPerSec;
     c.fillRect(L - 4 * d, y, 4 * d, 1);
     c.fillText(`-${s}s`, 3 * d, y + 3 * d);
@@ -761,8 +799,8 @@ function onCoach(c) {
   const t = c.trend || {};
   const tr = $('#trend');
   tr.className = 'trend ' + (t.label || '');
-  tr.textContent = t.label === 'improving' ? `▲ IMPROVING  +${fmt.n(t.d10, 0)}` : t.label === 'worsening' ? `▼ WORSENING  ${fmt.n(t.d10, 0)}` : '— STEADY —';
-  $('#alerts').innerHTML = (c.alerts || []).slice(0, 2).map(a => `<div class="alert ${a.level}"><b>${a.ts}</b> ${fmt.esc(a.msg)}</div>`).join('');
+  setText(tr, t.label === 'improving' ? `▲ IMPROVING  +${fmt.n(t.d10, 0)}` : t.label === 'worsening' ? `▼ WORSENING  ${fmt.n(t.d10, 0)}` : '— STEADY —');
+  setHTML($('#alerts'), (c.alerts || []).slice(0, 2).map(a => `<div class="alert ${a.level}"><b>${a.ts}</b> ${fmt.esc(a.msg)}</div>`).join(''));
   // steady advice: redraw only when the tips themselves change (not on every meter update)
   const cw = c.window || {};
   const adv = c.advice || [];
@@ -820,8 +858,11 @@ function onCoach(c) {
   }
   // sparkline
   const cv = $('#sqispark');
-  const { w, h, ctx } = fitCanvas(cv);
   const hist = c.sqi_history || [];
+  const hsig = hist.length + ':' + hist[hist.length - 1];
+  const { w, h, ctx } = fitCanvas(cv);
+  if (cv._sig === hsig + w) return;          // unchanged: keep what is drawn
+  cv._sig = hsig + w;
   ctx.clearRect(0, 0, w, h);
   if (hist.length > 1) {
     ctx.beginPath();

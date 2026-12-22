@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from . import __version__
 from .advisor.coach import Coach, experiment_stats
 from .audio.engine import AudioEngine, list_devices
-from .config import CACHE, RECORDINGS, WEB, config
+from .config import CACHE, DATA, RECORDINGS, WEB, config
 from .db import QualitySample, RadioPreset, Recording, band_for, init_db, select, session
 from .prop.space import space
 
@@ -51,6 +51,9 @@ hub = Hub()
 coach = Coach()
 engine = AudioEngine(hub.publish)
 engine.listeners.append(coach.feed)
+engine.has_clients = lambda: bool(hub.clients)
+engine.hunter.memory.path = DATA / "station_memory.json"     # STATION MEMORY persists only in the app (not in tests)
+engine.hunter.memory._load()
 
 PRESETS = {
     "Clean MW night": {"tones": {"auto": True}, "highpass": {"enabled": True, "auto": True}, "hum": {"auto": True}, "blanker": {"auto": True},
@@ -96,8 +99,8 @@ def _quality_logger(stop: threading.Event) -> None:
 
 
 async def _coach_pusher() -> None:
-    while True:
-        await asyncio.sleep(0.5)
+    while True:   # tips change over tens of seconds; every 2 s keeps knob prompts / A/B prompts prompt enough
+        await asyncio.sleep(2.0)
         if hub.clients:
             hub._dispatch("coach", {"type": "coach", **coach.state()})
 
@@ -666,8 +669,9 @@ def radio_update(body: dict):
                 coach.radio[k] = v
         f = float(coach.radio.get("freq_khz") or 0)
         coach.radio["band"] = band_for(f) if f else ""
-    # new station: start the adaptive filters from what worked before in this situation (LEARN)
-    if f and (abs(f - old_f) >= 3):
+    # new station: start the adaptive filters from what worked before in this situation (LEARN). A frequency you
+    # have listened to before has its own remembered rack (STATION MEMORY, applied by the hunter): that wins.
+    if f and (abs(f - old_f) >= 3) and not (engine.hunter.memory.enabled and engine.hunter.memory.lookup(f)):
         from .advisor.learn import learner
         threading.Thread(target=lambda: learner.apply_start(engine.chain, learner.context(coach.radio, engine.analyzer.metrics or {}),
                                                              engine.smart.event), daemon=True).start()
@@ -770,7 +774,7 @@ def smart_get():
 @app.post("/api/smart")
 def smart_set(body: dict):
     st = engine.set_smart(**{k: body[k] for k in ("self_tune", "lookahead", "learn", "ai_ear", "hunt", "hunt_apply", "hunt_explore",
-                                                    "drift", "reacquire")
+                                                    "drift", "reacquire", "memory")
                              if k in body})
     engine.smart.event("SMART EAR: " + ", ".join(f"{k.replace('_', ' ').upper()} {'ON' if v else 'OFF'}" for k, v in body.items()))
     return st

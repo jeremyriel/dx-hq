@@ -69,7 +69,8 @@ class SignalTape:
                 self.frames.clear()
             self.frames.append((time.time(), np.asarray(spec, np.float16), np.asarray(out, np.float16), row,
                                 bool(snap.get("raw_mode"))))
-            self.last = {"floor": snap.get("floor") or [], "filter_db": snap.get("filter_db") or [],
+            self.last = {"floor": snap.get("floor") or self.last.get("floor") or [],
+                         "filter_db": snap.get("filter_db") or self.last.get("filter_db") or [],
                          "spec_fmax": snap.get("spec_fmax") or 6000.0, "source": snap.get("source"),
                          "hets": m.get("hets") or [], "mains": m.get("mains")}
 

@@ -172,7 +172,7 @@ function draw(t) {
   const xOf = km => L + km / D * (Rr - L);
   const gY = x => base - sag * (1 - ((x - (L + Rr) / 2) / ((Rr - L) / 2)) ** 2);
   const aY = (x, km) => gY(x) - km / 480 * (base - top - sag * 0.2);
-  const reduced = document.body.classList.contains('reduced');
+  const reduced = document.body.classList.contains('still');
   // day/night sky along the path
   const N = 80;
   const interp = d3.geoInterpolate([P.tx[1], P.tx[0]], [P.rx[1], P.rx[0]]);
@@ -428,7 +428,7 @@ async function initGlobe() {
   const loop = t => {
     requestAnimationFrame(loop);
     if (!$('#t-lab').classList.contains('active')) return;
-    if (!document.body.classList.contains('reduced')) globeRot[0] += 0.04;
+    if (!document.body.classList.contains('still')) globeRot[0] += 0.04;
     drawGlobe(t - t0);
   };
   requestAnimationFrame(loop);

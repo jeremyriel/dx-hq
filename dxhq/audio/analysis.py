@@ -500,6 +500,14 @@ class Analyzer:
             return None
         return int(np.clip(idx[int(len(idx) * 0.97)] * self.df, 2200, 5500))
 
+    def speech_excess(self) -> np.ndarray | None:
+        """dB the voice stands above the pauses at each analyzer bin (smoothed ~150 Hz), or None until ~5 s of each
+        have been heard. Static is in both and cancels: what is left is where the voice actually lives."""
+        if self.speech_spec is None or self.gap_spec is None or self.speech_n < 50 or self.gap_n < 50:
+            return None
+        k = max(1, int(150 / self.df))
+        return np.convolve(self.speech_spec - self.gap_spec, np.ones(k) / k, mode="same")
+
     def _classify(self, flat: float, snr: float, rms_db: float, speech_frac: float | None = None) -> str:
         if rms_db < -75:
             return "silence"

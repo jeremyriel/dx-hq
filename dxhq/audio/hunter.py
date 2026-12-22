@@ -59,6 +59,13 @@ RECIPES = [
                                    "lms": {"enabled": True, "params": {"mu": 0.05, "mix": 0.85}},
                                    "nr": {"enabled": True, "params": {"strength": 1.2, "max_atten_db": 16.0}},
                                    "hum": {"enabled": True}}),
+    # SPEECH PATTERN isolation: the harmonic comb keeps the voice's harmonics and cuts the static between them
+    ("voice · pitch comb strong", {"bandpass": {"enabled": True, "params": {"low": 250.0, "high": 3200.0}},
+                                   "nr": {"enabled": True, "params": {"strength": 1.3, "max_atten_db": 18.0, "comb_db": 12.0}},
+                                   "hum": {"enabled": True}}),
+    ("voice · pitch comb gentle + wide", {"bandpass": {"enabled": True, "params": {"low": 200.0, "high": 3800.0}},
+                                          "nr": {"enabled": True, "params": {"strength": 1.0, "max_atten_db": 14.0, "comb_db": 5.0}},
+                                          "hum": {"enabled": True}}),
     ("music · wide + gentle NR", {"highpass": {"enabled": True, "params": {"cutoff": 120.0}},
                                   "bandpass": {"enabled": True, "params": {"low": 150.0, "high": 4000.0}},
                                   "nr": {"enabled": True, "params": {"strength": 1.0, "max_atten_db": 14.0}},
@@ -230,7 +237,7 @@ def _modband(v: np.ndarray, sr: int, lo: float, hi: float) -> float:
     return float(P[(f >= 2) & (f <= 8)].sum() / (P[(f >= 15) & (f <= 40)].sum() + 1e-12))
 
 
-def presence(v16: np.ndarray, vad) -> dict:
+def presence(v16: np.ndarray, vad, pattern: dict | None = None) -> dict:
     """Is a station's audio present at all? Measured on the RAW audio (16 kHz), so filtering can't fake it.
 
     mod_db: syllabic (2-8 Hz) envelope modulation in three voice sub-bands relative to the same measure in a
@@ -249,13 +256,19 @@ def presence(v16: np.ndarray, vad) -> dict:
     thr = max(0.6, 3.5 * 0.35 * float(np.sqrt(20.0 / secs)))
     probs = vad.probs16(v16) if vad is not None and vad.ok else np.zeros(0)
     vad_top = float(np.mean(np.sort(probs)[-max(1, len(probs) // 5):])) if len(probs) else 0.0
-    present = mod_db >= thr or vad_top >= 0.5
+    # SPEECH PATTERN (live pitch tracker, voicing.py): talking = gliding harmonic pitch at syllable rate; it hears a
+    # voice in static that neither the 2-8 Hz modulation nor the speech detector can confirm
+    pat = pattern or {}
+    sp, mu = float(pat.get("speech") or 0.0), float(pat.get("music") or 0.0)
+    present = mod_db >= thr or vad_top >= 0.5 or sp >= 0.5 or mu >= 0.6
     return {"mod_db": round(mod_db, 2), "vad": round(vad_top, 3), "present": bool(present), "seconds": round(secs, 1),
-            "threshold_db": round(thr, 2)}
+            "threshold_db": round(thr, 2), "pattern": {"speech": sp, "music": mu, "f0": pat.get("f0")} if pat else None}
 
 
-def evidence(x: np.ndarray, sr: int, vad, time_mode: bool = False, mains: float = 60.0) -> dict:
-    """Deterministic 'is there a station in here?' measures for one clip."""
+def evidence(x: np.ndarray, sr: int, vad, time_mode: bool = False, mains: float = 60.0,
+             track: np.ndarray | None = None, end_offset_s: float = 0.0) -> dict:
+    """Deterministic 'is there a station in here?' measures for one clip. `track`: the raw input's pitch per 20 ms
+    hop (SPEECH PATTERN) -> `harm`, how far the voice's harmonics stand above the noise between them in this clip."""
     bp = signal.butter(4, [300, 3000], "bandpass", fs=sr, output="sos")
     v = signal.sosfilt(bp, x)
     blk = sr // 50
@@ -272,20 +285,33 @@ def evidence(x: np.ndarray, sr: int, vad, time_mode: bool = False, mains: float 
     probs = vad.probs(x) if vad is not None and vad.ok else np.zeros(0)
     vad_top = float(np.mean(np.sort(probs)[-max(1, len(probs) // 5):])) if len(probs) else 0.0
     ev = {"vad": round(vad_top, 3), "mod": round(mod, 2), "flat": round(flat, 3)}
+    if track is not None and not time_mode:
+        from .voicing import harmonic_contrast
+        ev["harm"] = harmonic_contrast(x, sr, track, end_offset_s)
     if time_mode:
         ev["tick"] = round(tick_z(x, sr), 2)
         ev["tone"] = round(tone_db(x, sr, mains=mains)[0], 2)
     return ev
 
 
+def _harm(ev: dict, base: dict, gain: float) -> float:
+    """SPEECH PATTERN term: harmonics standing clearer above the noise than in the raw clip score up; harmonics
+    buried below it (the rack ate the voice) cost twice as much."""
+    hc, hb = ev.get("harm"), base.get("harm")
+    if hc is None or hb is None:
+        return 0.0
+    return gain * max(0.0, hc - hb) - 2 * gain * max(0.0, hb - hc - 1.0)
+
+
 def score(ev: dict, base: dict) -> float:
-    return 100 * ev["vad"] + 2 * max(0.0, ev["mod"] - base["mod"]) + 30 * max(0.0, base["flat"] - ev["flat"])
+    return (100 * ev["vad"] + 2 * max(0.0, ev["mod"] - base["mod"]) + 30 * max(0.0, base["flat"] - ev["flat"])
+            + _harm(ev, base, 4.0))
 
 
 def score_music(ev: dict, base: dict) -> float:
     """With YOU's music hint the speech detector says nothing useful: reward tonal structure coming out of the hiss
     (a less flat spectrum) and any rise in envelope rhythm. BETTER / WORSE confirm what actually sounds right."""
-    return 60 * max(0.0, base["flat"] - ev["flat"]) + 1.0 * max(0.0, ev["mod"] - base["mod"])
+    return 60 * max(0.0, base["flat"] - ev["flat"]) + 1.0 * max(0.0, ev["mod"] - base["mod"]) + _harm(ev, base, 2.0)
 
 
 class Hunter:
@@ -356,6 +382,8 @@ class Hunter:
         self.faint: dict | None = None
         from .drift import DriftTracker
         self.drift = DriftTracker(engine)
+        from .memory import StationMemory
+        self.memory = StationMemory(self, getattr(engine, "memory_path", None))
         self.stop_ev = threading.Event()
         self.thread: threading.Thread | None = None
         self._vad = None
@@ -482,10 +510,16 @@ class Hunter:
             self.state = {"status": "idle", "why": "set the tuned frequency on RECEIVE"}
             return
         if f != self.freq:
+            self.memory.leave(now)                  # remember the station you are leaving (its rack is still on)
             self.freq = f
             self.targets, self.t_targets = [], 0.0
             self._reset("frequency changed")
+            self.memory.arrive(f, now)              # been here before: its rack comes back in ~3 s
         self._time_lock(f, g)
+        try:
+            self.memory.tick(f, now, self._memory_q())
+        except Exception:  # noqa: BLE001 - memory is a convenience, never a reason to stop hunting
+            pass
         if self.stab and self.stab.get("running"):
             self.state = {**self.state, "status": "stabilizing", "why": f"STABILIZE: {self.stab['note']}",
                           "stabilize": self.stab_state()}
@@ -739,11 +773,18 @@ class Hunter:
             ch.blocks["timef"].enabled = False
         ch.vad_prob = vad_set                    # 0.05 = "it is all gap": learn the noise hard (not on tones / hints)
         ch.program_prob = 0.9                    # but let the leveler ride
-        done = offline.run_chain(ch, items)      # another process: the live audio never waits on this work
+        ch.speech_mode = False                   # pause suppression is a level change: not what recipes are judged on
+        speech = None
+        if getattr(self.engine, "voicing_on", False):    # the HARMONIC COMB follows the live pitch track
+            from .voicing import recent_blocks
+            speech = recent_blocks(self.engine.voicing, len(items))
+        done = offline.run_chain(ch, items, None, speech)   # another process: the live audio never waits on this
         if done is not None:
             return done
         outs = []
         for j, xb in enumerate(items):
+            if speech is not None:
+                ch.nr.f0, ch.nr.vconf = speech[j]
             outs.append(ch.process(xb)[2])
             if j % 8 == 7:
                 time.sleep(0.002)            # yield to the live audio thread
@@ -768,7 +809,7 @@ class Hunter:
         mains = self._mains()
         v16, _ = self.audio16()
         # 1) is anything there at all? (raw audio, up to 60 s: cannot be faked by processing)
-        pres = presence(v16, self._vad)
+        pres = presence(v16, self._vad, getattr(eng, "vpat", None))
         tp = time_presence(v16, mains) if timem else None
         # 2) knob experiment bookkeeping: did a change on the radio since the last test move the needle?
         radio = self.radio_fn() or {}
@@ -793,7 +834,8 @@ class Hunter:
         prev_present = bool(self.last_presence and self.last_presence.get("present"))
         # confirmation: two consecutive positive tests, or one strong one (well above threshold / clear speech)
         strong = pres["present"] and ((pres["vad"] or 0) >= 0.5 or
-                                      (pres["mod_db"] or 0) >= (pres["threshold_db"] or 9) + 0.5)
+                                      (pres["mod_db"] or 0) >= (pres["threshold_db"] or 9) + 0.5 or
+                                      ((pres.get("pattern") or {}).get("speech") or 0) >= 0.7)
         if tp:
             pres = {**pres, "time": tp, "present": bool(pres["present"] or tp["present"])}
             strong = strong or tp["strong"]
@@ -806,7 +848,11 @@ class Hunter:
         x = np.concatenate(items)
         self._clip_t0 = ring[-1][1] - len(x) / sr       # sample-clock time of the clip's first sample (TIME FILTER)
         skip = int(sr * 0.5)
-        self.baseline = base = evidence(x[skip:], sr, self._vad, timem, mains)
+        trk = None
+        if getattr(eng, "voicing_on", False) and not timem:
+            from .voicing import recent_track
+            trk = recent_track(eng.voicing, len(x) / sr)
+        self.baseline = base = evidence(x[skip:], sr, self._vad, timem, mains, trk)
 
         def scored(ev: dict) -> float:
             if timem:
@@ -827,13 +873,13 @@ class Hunter:
             vad_set = 0.3 if guided else 0.05
             y, lat = self._run_chain(None, items, vad_set)
             y = y[lat + skip:]
-            ev = evidence(y, sr, self._vad, timem, mains)
+            ev = evidence(y, sr, self._vad, timem, mains, trk, lat / sr)
             current = {"name": "current rack", **ev, "score": round(scored(ev), 1)}
             outs["current rack"] = y
             for name, rec in cands:
                 y, lat = self._run_chain(rec, items, vad_set)
                 y = y[lat + skip:]
-                ev = evidence(y, sr, self._vad, timem, mains)
+                ev = evidence(y, sr, self._vad, timem, mains, trk, lat / sr)
                 results.append({"name": name, "recipe": rec, **ev, "score": round(scored(ev), 1)})
                 outs[name] = y
         top = max(results, key=lambda r: r["score"]) if results else None
@@ -964,14 +1010,18 @@ class Hunter:
         self._clip_t0 = ring[-1][1] - len(x) / sr
         skip = int(sr * 0.5)
         mains = self._mains()
-        base = evidence(x[skip:], sr, self._vad, timem, mains)
+        trk = None
+        if getattr(eng, "voicing_on", False) and not timem:
+            from .voicing import recent_track
+            trk = recent_track(eng.voicing, len(x) / sr)
+        base = evidence(x[skip:], sr, self._vad, timem, mains, trk)
         y, lat = self._run_chain(None, items, 0.3)
-        ev = evidence(y[lat + skip:], sr, self._vad, timem, mains)
+        ev = evidence(y[lat + skip:], sr, self._vad, timem, mains, trk, lat / sr)
         cur = {"name": "current rack", **ev, "score": round(self._goal_score(goal, ev, base), 1)}
         res = []
         for name, rec in cands:
             y, lat = self._run_chain(rec, items, 0.3)
-            ev = evidence(y[lat + skip:], sr, self._vad, timem, mains)
+            ev = evidence(y[lat + skip:], sr, self._vad, timem, mains, trk, lat / sr)
             res.append({"name": name, "recipe": rec, **ev, "score": round(self._goal_score(goal, ev, base), 1)})
         top = max(res, key=lambda r: r["score"]) if res else None
         return top, cur
@@ -1028,6 +1078,15 @@ class Hunter:
             # capped: a strong lock saturates (its z swings ±50 % as minute marks pass through the window)
             return min(40.0, float(self.timelock.z)) if self.timelock.station else None
         q = m.get("sqi")
+        return float(q) if q is not None else None
+
+    def _memory_q(self) -> float | None:
+        """How good the station sounds through the rack right now, for STATION MEMORY: the tick lock on time
+        stations (tones + ticks are the goal), otherwise the heard (after-rack) quality."""
+        if self._mode() == "time":
+            return self._quality({})
+        h = getattr(getattr(self.engine, "out_analyzer", None), "metrics", None) or {}
+        q = h.get("sqi")
         return float(q) if q is not None else None
 
     def set_anchor(self, why: str) -> None:

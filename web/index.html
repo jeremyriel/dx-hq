@@ -113,6 +113,7 @@
           <button class="lampbtn" data-smart="hunt_explore" data-tip="huntexplore"><i></i>EXPLORE</button>
           <button class="lampbtn" data-smart="reacquire" data-tip="reacquire"><i></i>RE-ACQUIRE</button>
           <button class="lampbtn" data-smart="drift" data-tip="drift"><i></i>DRIFT</button>
+          <button class="lampbtn" data-smart="memory" data-tip="memory"><i></i>MEMORY</button>
           <span class="grow"></span><span id="smartlat" class="tiny dim" data-tip="latency"></span>
         </div>
         <div class="rack" id="rack"></div>
@@ -235,7 +236,7 @@
     </div>
     <div class="col" style="min-height:0">
       <div class="panel">
-        <h3>LOGBOOK <span class="tools"><input id="logq" placeholder="search" style="width:160px"><a class="btn" href="/api/log/export.csv">CSV</a><a class="btn" href="/api/dataset/export.jsonl" data-tip="dataset">DATASET .JSONL</a></span></h3>
+        <h3>LOGBOOK <span class="tools"><input id="logq" placeholder="search: station, kHz (5000, 9.42 MHz), notes" title="Numbers are frequencies: 5000, 5000 kHz, 9.42 MHz, 9420.5. Words match station, country, language, site, notes or logger. Combine them: WWV 10000" style="width:250px"><a class="btn" href="/api/log/export.csv">CSV</a><a class="btn" href="/api/dataset/export.jsonl" data-tip="dataset">DATASET .JSONL</a></span></h3>
         <div id="logstats" class="small"></div>
       </div>
       <div class="panel scroll grow"><table id="logtable"></table></div>
@@ -433,7 +434,7 @@
       <div class="row" style="margin-top:8px"><button id="ai-save" class="warn">SAVE</button><span id="ai-msg" class="small"></span></div>
       <h3 style="margin-top:14px">INTERFACE</h3>
       <label class="row"><input type="checkbox" id="ui-boot"> BOOT SEQUENCE ON LAUNCH</label>
-      <label class="row"><input type="checkbox" id="ui-reduced"> REDUCED MOTION</label>
+      <label class="row" title="Ticked: no animation anywhere, including the MAP and PROPAGATION LAB. Unticked: those animate (only while their tab is open); decorative glows and pulses stay off either way to save CPU for the audio."><input type="checkbox" id="ui-reduced"> REDUCED MOTION <span class="dim tiny">(also stops map / propagation animation)</span></label>
       <label class="row"><input type="checkbox" id="ui-sound" checked> CONTACT SOUND EFFECTS</label>
     </div>
     <div class="panel" style="grid-column: span 2" id="about">

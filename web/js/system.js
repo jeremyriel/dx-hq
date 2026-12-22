@@ -36,7 +36,11 @@ export function init() {
   $('#hw-rescan').onclick = hw;
   $('#ai-save').onclick = saveAI;
   $('#ui-boot').onchange = e => post('/config', { ui: { boot_sequence: e.target.checked } });
-  $('#ui-reduced').onchange = e => { document.body.classList.toggle('reduced', e.target.checked); localStorage.setItem('dx.reduced', e.target.checked ? '1' : '0'); };
+  $('#ui-reduced').onchange = e => {
+    document.body.classList.toggle('reduced', e.target.checked);
+    document.body.classList.toggle('still', e.target.checked);      // ticked by you: map / lab animations stop too
+    localStorage.setItem('dx.reduced', e.target.checked ? '1' : '0');
+  };
   $('#ui-sound').onchange = e => localStorage.setItem('dx.sound', e.target.checked ? '1' : '0');
   $('#ui-sound').checked = localStorage.getItem('dx.sound') !== '0';
   $('#in-refresh').onclick = inputCard;
@@ -138,7 +142,7 @@ async function loadCfg() {
   $('#h-grid').textContent = maiden(c.home.lat, c.home.lon);
   $('#ai-host').value = c.ai.ollama_host; $('#ai-wm').value = c.ai.whisper_model; $('#ai-wd').value = c.ai.whisper_device;
   $('#ui-boot').checked = c.ui.boot_sequence;
-  $('#ui-reduced').checked = document.body.classList.contains('reduced');
+  $('#ui-reduced').checked = document.body.classList.contains('still');
   const st = await api('/ai/status');
   $('#ai-model').innerHTML = (st.models.length ? st.models : [c.ai.ollama_model]).map(m => `<option ${m === c.ai.ollama_model ? 'selected' : ''}>${m}</option>`).join('');
   $('#ai-msg').innerHTML = st.ok ? `<span class="g">● Ollama reachable</span> (${st.models.length} models)` :

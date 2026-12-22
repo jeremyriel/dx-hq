@@ -525,19 +525,37 @@ class SpectralNR(Block):
     """STFT Wiener noise reduction with minimum-statistics noise tracking.
 
     Always buffers (constant latency = N samples) even when disabled, so RAW/PROCESSED stay aligned.
+    N = 2048 (23 Hz bins, hop 1024 = 50 % overlap, ~21 ms): fine enough to see a deep male voice's harmonics apart, which the
+    HARMONIC COMB needs (SPEECH PATTERN): while the pitch tracker hears a voice, the bins between its harmonics,
+    where only static lives, are pushed down a further `comb_db` (scaled by how sure the tracker is; reduced over
+    music, off on unvoiced sounds). `shape_w` (set by the engine from the long-term speech-vs-pause spectrum) makes
+    NR lighter where the voice actually sits and harder where only static is.
     """
     key, name = "nr", "SPECTRAL NR"
-    N, H = 1024, 512
-    RISE = 10 ** (3 / 10 / (2 * 48000 / 512))   # +3 dB per 2 s at 93.75 frames/s
+    N, H = 2048, 1024
+    MS_BIAS = 2.0                # min-stats bias: on white noise the estimate is 0.71 x the true mean (0.72 at the old N 1024)
+    COMB_TOP = 3000.0            # Hz: harmonics above this are too smeared by pitch glide to comb safely
 
     def __init__(self, sr: int) -> None:
         super().__init__(sr)
         # focus band (FAINT SIGNAL): NR is lighter inside focus_lo..focus_hi (doesn't smear a faint program) and
         # stronger outside it, by `focus_relief` (0 = off, 0.5 = half / one-and-a-half times the strength)
-        self.params = {"strength": 1.0, "max_atten_db": 14.0, "focus_lo": 0.0, "focus_hi": 0.0, "focus_relief": 0.0}
+        self.params = {"strength": 1.0, "max_atten_db": 14.0, "focus_lo": 0.0, "focus_hi": 0.0, "focus_relief": 0.0,
+                       "comb_db": 7.0}
+        # SPEECH PATTERN hand-off, set by the engine each block: tracked pitch (Hz, 0 = unvoiced), how sure (0..1),
+        # and how much of the program is music (the comb would strip it)
+        self.f0 = 0.0
+        self.vconf = 0.0
+        self.music = 0.0
+        self.comb_depth = 0.0          # smoothed applied depth (dB), for the status text / tests
+        self.shape_w = None            # per-bin NR weight from the speech-vs-pause spectrum (None = flat)
         self._focus_key = None
         self._focus_w = None
         self.win = np.sqrt(np.hanning(self.N + 1)[:-1]).astype(np.float64)
+        self.ola = 2.0 * self.H / self.N            # sqrt-Hann in and out sums to N / (2H) at hop H
+        self.fps = sr / self.H                       # frames per second: every time constant below is set from it
+        self.RISE = 10 ** (3 / 10 / (2 * self.fps))  # minimum statistics rise: +3 dB per 2 s
+        self.gap_a = 0.985 ** (512 / self.H)         # speech-gap noise follow: ~1 s
         self.inbuf = np.zeros(self.N)
         self.outbuf = np.zeros(self.N)
         self.pending = np.zeros(0)
@@ -559,6 +577,7 @@ class SpectralNR(Block):
         self.gamma_prev = np.ones(nb)
         self.feq: "FadeEQ | None" = None          # fade equaliser shares this STFT
         self.freqs = np.fft.rfftfreq(self.N, 1 / sr)
+        self._lfreq = np.maximum(self.freqs, 1.0)
         # TIME FILTER hand-off (set by the chain each block): `ref` = the audio before the TIME FILTER, `tmode` =
         # "gate" (it is passing only tones + ticks: learn the noise from `ref`, leave the clean output alone) or
         # "voice" (announcement: real speech NR, with the noise learned from the hiss between the ticks just before)
@@ -590,6 +609,29 @@ class SpectralNR(Block):
 
     VOICE_STRENGTH, VOICE_ATTEN_DB = 1.3, 18.0     # time-station announcements: weak speech in full hiss
 
+    def _comb(self, P: np.ndarray) -> np.ndarray | float:
+        """HARMONIC COMB gain for this frame (1.0 = none). The tracker's pitch is ~20 ms old and from a coarser
+        FFT, so it is refined here on this frame's own spectrum (±4 %, harmonics up to 2 kHz); between the
+        harmonics the gain falls to -comb_db × confidence. Lobes widen with frequency (pitch glide smears the high
+        harmonics), and nothing above COMB_TOP or below 0.7 × F0 is touched."""
+        depth_db = float(self.params.get("comb_db") or 0.0) * float(np.clip(self.vconf, 0, 1)) * (1 - 0.7 * float(np.clip(self.music, 0, 1)))
+        self.comb_depth = 0.6 * self.comb_depth + 0.4 * (depth_db if self.f0 > 0 else 0.0)
+        if self.comb_depth < 0.3 or self.f0 <= 0:
+            return 1.0
+        f0s = self.f0 * (1 + np.linspace(-0.04, 0.04, 17))
+        k = np.arange(1, int(2000 // self.f0) + 1)
+        idx = np.clip(np.round(np.outer(f0s, k) / (self.sr / self.N)).astype(int), 0, len(P) - 1)
+        lp = np.log(P + EPS)
+        f0 = float(f0s[int(np.argmax(lp[idx].sum(axis=1)))])
+        f = self._lfreq
+        d = np.abs(f - f0 * np.round(f / f0))                    # distance to the nearest harmonic
+        sig = np.maximum(25.0, 0.018 * f)
+        m = np.exp(-0.5 * (d / sig) ** 2)
+        floor = undb(-self.comb_depth)
+        g = floor + (1 - floor) * m
+        g[(f < 0.7 * f0) | (f > self.COMB_TOP)] = 1.0
+        return g
+
     def _frame(self, frame: np.ndarray, ref_frame: np.ndarray | None = None) -> np.ndarray:
         X = np.fft.rfft(frame * self.win)
         P = np.abs(X) ** 2
@@ -603,16 +645,16 @@ class SpectralNR(Block):
             self.minp = self.psmooth / 2.0
             self.learn_req = False
         # minimum statistics: follow drops immediately, rise slowly (~ +3 dB / 2 s);
-        # the minimum of a smoothed periodogram under-estimates the mean noise -> bias factor 2
+        # the minimum of a smoothed periodogram under-estimates the mean noise -> bias factor MS_BIAS
         self.minp = np.where(self.psmooth < self.minp, self.psmooth, self.minp * self.RISE)
-        noise_ms = self.minp * 2.0
+        noise_ms = self.minp * self.MS_BIAS
         # in speech gaps (VAD) follow the real noise quickly (~1 s): on SW the hiss rises and falls with fades
         if self.vad_prob is not None and self.vad_prob < 0.25:
-            self.noise_gap = self.psmooth.copy() if self.noise_gap is None else 0.985 * self.noise_gap + 0.015 * self.psmooth
+            self.noise_gap = self.psmooth.copy() if self.noise_gap is None else self.gap_a * self.noise_gap + (1 - self.gap_a) * self.psmooth
             self.gap_age = 0
         else:
             self.gap_age += 1
-        if self.noise_gap is not None and self.gap_age < 4 * 94:
+        if self.noise_gap is not None and self.gap_age < 4 * self.fps:
             self.noise = np.minimum(self.noise_gap, noise_ms * 3.0)   # never trust a gap estimate 5 dB above min-stats
         else:
             self.noise = noise_ms
@@ -630,15 +672,20 @@ class SpectralNR(Block):
             floor = undb(-atten)
             gamma = P / (self.noise + EPS)                               # a-posteriori SNR
             xi = 0.98 * self.g_prev**2 * self.gamma_prev + 0.02 * np.maximum(gamma - 1.0, 0.0)   # decision-directed a-priori SNR
-            g = xi / (xi + strength * self._focus_weights())
+            w = self._focus_weights()
+            if self.shape_w is not None and len(self.shape_w) == len(P):
+                w = w * self.shape_w
+            g = xi / (xi + strength * w)
             g = np.clip(g, floor, 1.0)
+            if tmode is None:
+                g = np.maximum(g * self._comb(P), undb(-atten - float(self.params.get("comb_db") or 0.0)))
             self.gain = 0.5 * self.gain + 0.5 * g
             self.g_prev, self.gamma_prev = g, gamma
             g_total = self.gain
         else:
             self.gain[:] = 1.0
         if self.feq is not None and self.feq.enabled and self.frames > 10 and tmode is None:
-            ge = self.feq.frame_gain(P, self.noise, self.prog_prob, self.freqs)
+            ge = self.feq.frame_gain(P, self.noise, self.prog_prob, self.freqs, self.H / 512)
             g_total = ge if g_total is None else g_total * ge
         if g_total is not None:
             Y = X * g_total
@@ -647,7 +694,7 @@ class SpectralNR(Block):
         else:
             Y = X
             self.atten_db = 0.0
-        return np.fft.irfft(Y, self.N) * self.win
+        return np.fft.irfft(Y, self.N) * self.win * self.ola
 
     def process(self, x):
         ref = self.ref if self.ref is not None and len(self.ref) == len(x) else None
@@ -680,6 +727,8 @@ class SpectralNR(Block):
         self.activity = min(1.0, self.atten_db / 12) if self.enabled else 0.0
         vad = "" if self.vad_prob is None else ("  · speech" if self.vad_prob > 0.5 else "  · learning noise (gap)")
         self.text = (f"removing {self.atten_db:.1f} dB hiss{vad}" if self.enabled else "standby (tracking noise)")
+        if self.enabled and self.comb_depth >= 0.5 and self.f0 > 0:
+            self.text += f" · comb −{self.comb_depth:.0f} dB @ {self.f0:.0f} Hz"
         if ref is not None and self.tmode == "gate":
             self.text = "TIME FILTER is cleaning: learning the hiss between ticks for the next announcement"
         elif ref is not None and self.tmode == "voice":
@@ -707,7 +756,8 @@ class FadeEQ(Block):
         self.centers = np.sqrt(self.EDGES[:-1] * self.EDGES[1:])
         self._map = None
 
-    def frame_gain(self, P, noise, vad, freqs) -> np.ndarray:
+    def frame_gain(self, P, noise, vad, freqs, k: float = 1.0) -> np.ndarray:
+        """`k`: NR hop / 512 (its time constants were set at 93.75 frames / s)."""
         nb = len(self.st)
         if self._map is None or len(self._map) != len(freqs):
             m = np.digitize(freqs, self.EDGES) - 1
@@ -718,19 +768,21 @@ class FadeEQ(Block):
         Bn = np.bincount(mv, noise[self._valid], minlength=nb) + EPS
         speech = vad is None or vad > 0.5
         if speech:
-            self.st = Bp if not self.st.any() else 0.95 * self.st + 0.05 * Bp
-            a = 0.999 if self.n_lt > 300 else 0.98
+            a_st = 0.95 ** k
+            self.st = Bp if not self.st.any() else a_st * self.st + (1 - a_st) * Bp
+            a = (0.999 if self.n_lt * k > 300 else 0.98) ** k
             self.lt = Bp if not self.lt.any() else a * self.lt + (1 - a) * Bp
             self.n_lt += 1
-            if self.n_lt > 100:
+            if self.n_lt * k > 100:
                 d = 10 * np.log10(self.lt / self.st)
                 d -= np.median(d)                               # shape only; loudness is the leveler's job
                 dep = self.params["depth_db"]
                 d = np.clip(d, -dep * 0.6, dep)
                 d[(self.st / Bn) < 2.0] = 0.0                     # don't boost bands that are just noise
-                self.corr = 0.93 * self.corr + 0.07 * d
+                a_c = 0.93 ** k
+                self.corr = a_c * self.corr + (1 - a_c) * d
         else:
-            self.corr *= 0.995
+            self.corr *= 0.995 ** k
         self.activity = min(1.0, float(np.mean(np.abs(self.corr))) / max(1.0, self.params["depth_db"] / 2))
         worst = int(np.argmax(np.abs(self.corr)))
         self.text = (f"restoring {self.corr[worst]:+.1f} dB @ {self.centers[worst]/1000:.1f} kHz" if abs(self.corr[worst]) > 0.5
@@ -818,6 +870,9 @@ class _EnvelopeDyn(Block):
         return x * g
 
 
+GAP_MIN_LA = 0.12   # pause suppression needs at least this much lookahead (word starts must not be clipped)
+
+
 class SmartLeveler(_EnvelopeDyn):
     """Fade leveler that does not pump hiss.
 
@@ -826,13 +881,22 @@ class SmartLeveler(_EnvelopeDyn):
       - only raises gain while the VAD says someone is speaking/singing; in gaps and in deep fades it holds
         (it may still turn down), so noise is never pumped up;
       - uses a lookahead delay (up to ~250 ms) so it turns down *before* a loud burst arrives;
-      - ramps up gently (release set from the measured fade period)."""
+      - ramps up gently (release set from the measured fade period);
+      - GAP SUPPRESSION (SPEECH PATTERN): while a station is talking, the static in the pauses between words and
+        phrases is pushed down `gap_db` (most of what you hear as "static on the line" sits there). It only starts
+        once the pause has lasted longer than the lookahead (the delayed audio is then in the pause too) and comes
+        back within one block when speech returns, i.e. ~200 ms before that audio plays: word starts aren't
+        clipped. Off for music (it fills the pauses), time stations, and without the lookahead."""
     key, name = "agc", "SMART LEVELER"
 
     def __init__(self, sr):
         super().__init__(sr)
-        self.params = {"target_db": -20.0, "max_gain_db": 18.0, "attack_ms": 5.0, "release_ms": 800.0}
+        self.params = {"target_db": -20.0, "max_gain_db": 18.0, "attack_ms": 5.0, "release_ms": 800.0, "gap_db": 7.0}
         self.lookahead = 0            # samples; set by the chain
+        self.gate_prob: float | None = None   # voice / program present (speech detector + pitch tracker), set by the chain
+        self.gap_ok = False                   # a talking station right now (set by the engine via the chain)
+        self.gap_run = 0.0                    # seconds since the voice was last heard
+        self.gap_g = 1.0                      # applied pause gain
         self.delay = Delay(0)
         self.vad_prob: float | None = None
         self.blk_rms: deque[float] = deque(maxlen=150)    # ~3 s of block RMS for the deep-fade test
@@ -864,11 +928,52 @@ class SmartLeveler(_EnvelopeDyn):
         self.g = g
         xd = self.delay(x)
         y = self._apply(xd, out, n) if len(out) else xd * self.g
+        y = self._gap(y)
         self.gr_db = db(self.g)
         self.activity = min(1.0, abs(self.gr_db) / 18)
         self.text = (f"gain {self.gr_db:+.1f} dB · " + ("HOLD (gap)" if gap else "HOLD (deep fade)" if deep else "riding")
-                     + (f" · LA {self.lookahead / self.sr * 1000:.0f} ms" if self.lookahead else ""))
+                     + (f" · LA {self.lookahead / self.sr * 1000:.0f} ms" if self.lookahead else "")
+                     + (f" · pauses {db(self.gap_g):.0f} dB" if self.gap_g < 0.95 else ""))
         return np.clip(y, -1.2, 1.2)
+
+    GAP_PRE, GAP_POST = 0.06, 0.10   # s of quiet needed before / after the audio being played to count as a pause
+
+    def _gap(self, y: np.ndarray) -> np.ndarray:
+        n = len(y)
+        gp = self.gate_prob
+        quiet = not (gp is not None and gp >= 0.35)
+        self.gap_run = self.gap_run + n / self.sr if quiet else 0.0
+        bd = n / self.sr
+        la = self.lookahead / self.sr
+        hist = self.__dict__.setdefault("_quiet", deque(maxlen=200))
+        hist.append(quiet)
+        depth = float(self.params.get("gap_db") or 0.0)
+        # The audio playing now is LA behind the detectors, so its future is already known: it's a pause when the
+        # voice is absent from GAP_PRE before it until GAP_POST after it (syllable gaps from ~160 ms qualify). A word
+        # starting later than that is caught by the next blocks with time to spare (the detectors react in ~60-80 ms).
+        # weak station: when the detectors hear voice in less of the recent audio than talking normally fills
+        # (~30 %), they are missing faint words: suppressing "pauses" would then push real speech down too. The depth
+        # follows the coverage (full at ≥ 30 %, never below 30 % of gap_db).
+        cover = 1.0 - float(np.mean(hist)) if len(hist) >= 100 else 0.3
+        self.gap_scale = float(np.clip(cover / 0.3, 0.3, 1.0))
+        depth *= self.gap_scale
+        on = False
+        if self.gap_ok and depth > 0 and la >= GAP_MIN_LA:
+            a = int(round((la + self.GAP_PRE) / bd))
+            b = max(0, int(round((la - self.GAP_POST) / bd)))
+            if len(hist) > a:
+                h = list(hist)
+                on = all(h[len(h) - 1 - a: len(h) - b])
+        tgt = undb(-depth) if on else 1.0
+        g0 = self.gap_g
+        if tgt >= g0:                                   # voice back: up within this block (audio is ~LA behind)
+            g1 = tgt
+        else:                                           # into a pause: down over ~60 ms
+            g1 = max(tgt, g0 * undb(-depth * (n / self.sr) / 0.06))
+        self.gap_g = g1
+        if g0 == 1.0 and g1 == 1.0:
+            return y
+        return y * np.linspace(g0, g1, n, endpoint=False)
 
 
 AGC = SmartLeveler   # backwards-compatible name
@@ -1257,6 +1362,8 @@ class Chain:
         self._neural_avail_t: tuple[float, bool] = (-1e9, False)
         self.pre_nr: np.ndarray | None = None
         self.vad_prob: float | None = None       # set per block by the engine (Silero VAD)
+        self.speech_mode = False                 # a talking station (speech pattern): leveler suppresses the pauses
+        self.gate_prob: float | None = None      # unsmoothed voice-present for the pause suppression (engine)
         self.program_prob: float | None = None   # VAD, or "program present" on music stations (leveler / fade EQ)
         self.lookahead_on = True
         self.lookahead_ms = 200.0
@@ -1326,6 +1433,8 @@ class Chain:
         self.nr.prog_prob = prog
         lev = self.blocks["agc"]
         lev.vad_prob = prog                                               # type: ignore[attr-defined]
+        lev.gate_prob = self.gate_prob if self.gate_prob is not None else self.vad_prob   # type: ignore[attr-defined]
+        lev.gap_ok = self.speech_mode                                     # type: ignore[attr-defined]
         lev.lookahead = int(self.lookahead_ms * self.sr / 1000) if self.lookahead_on else 0   # type: ignore[attr-defined]
         for key in PRE_KEYS:
             if key == "timef":

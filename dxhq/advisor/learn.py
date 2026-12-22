@@ -25,7 +25,8 @@ import numpy as np
 from .. import radio_templates as rt
 from ..db import TuneSample, band_for, select, session
 
-TUNED_PARAMS = ["nr.strength", "nr.max_atten_db", "bandpass.high", "agc.release_ms", "fadeeq.depth_db", "blanker.threshold"]
+TUNED_PARAMS = ["nr.strength", "nr.max_atten_db", "bandpass.high", "agc.release_ms", "fadeeq.depth_db", "blanker.threshold",
+                "nr.comb_db", "agc.gap_db"]
 
 
 def knob_actions(profile: dict | None = None) -> list[tuple[str, int]]:
